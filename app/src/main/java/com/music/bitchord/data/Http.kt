@@ -42,6 +42,13 @@ import java.io.IOException
  */
 object Http {
 
+    /**
+     * Internal request header marking an explicit user-triggered YouTube Music
+     * search or thumbnail fetch from the song share sheet. Stripped before the
+     * request hits the network; still blocked when [AppSettings.offlineMode] is on.
+     */
+    const val HEADER_EXPLICIT_YTM_SEARCH = "X-Tinque-Explicit-Ytm-Search"
+
     private val activeYoutubeMusicCalls = Collections.newSetFromMap(
         ConcurrentHashMap<okhttp3.Call, Boolean>(),
     )
@@ -138,8 +145,14 @@ object Http {
         .addInterceptor { chain ->
             if (AppSettings.offlineMode.value) throw IOException("Offline mode is enabled")
             val request = chain.request()
-            if (!isYoutubeMusicRelatedHost(request.url.host)) {
-                chain.proceed(request)
+            val explicitShare = request.header(HEADER_EXPLICIT_YTM_SEARCH) == "1"
+            val outgoing = if (explicitShare) {
+                request.newBuilder().removeHeader(HEADER_EXPLICIT_YTM_SEARCH).build()
+            } else {
+                request
+            }
+            if (!isYoutubeMusicRelatedHost(outgoing.url.host) || explicitShare) {
+                chain.proceed(outgoing)
             } else {
                 if (!AppSettings.youtubeMusicEnabled.value) {
                     throw IOException("YouTube Music is disabled")
@@ -152,7 +165,7 @@ object Http {
                     if (!AppSettings.youtubeMusicEnabled.value || AppSettings.offlineMode.value) {
                         throw IOException("YouTube Music is disabled")
                     }
-                    chain.proceed(request)
+                    chain.proceed(outgoing)
                 } finally {
                     activeYoutubeMusicCalls.remove(call)
                 }

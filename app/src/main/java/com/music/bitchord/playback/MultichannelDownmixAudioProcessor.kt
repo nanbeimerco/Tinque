@@ -26,11 +26,9 @@ import kotlin.math.sqrt
  * Downmixes decoded multichannel PCM (such as 7.1.4ch 12ch Dolby Atmos or 5.1/7.1)
  * to 2-channel stereo inside Media3's AudioProcessor pipeline:
  * - Per-channel stereo gain matrix (matching the 9.1.6 / 7.1.4 specification)
- * - Selectable LFE/main phase-alignment topology:
- *   1) 4th-order Butterworth LPF at 125 Hz + 172-sample (3.58333 ms @ 48 kHz) dry delay
- *   2) 4th-order Linkwitz-Riley (LR4) LPF at 125 Hz + matched 2nd-order All-Pass filter (zero pre-ringing)
+ * - 4th-order Butterworth LPF at 125 Hz (24 dB/octave) + 172-sample (3.58333 ms @ 48 kHz) dry delay
  * - Clipping-prevention preamp + optional Auto-Headroom + clip sample counter
- * - Per-channel Mute/Solo + ~60 Hz real-time telemetry.
+ * - Per-channel Mute/Solo + sample-sliced 60 Hz ring-buffer telemetry.
  */
 @UnstableApi
 class MultichannelDownmixAudioProcessor : BaseAudioProcessor() {
@@ -83,18 +81,14 @@ class MultichannelDownmixAudioProcessor : BaseAudioProcessor() {
     private var pendingChannelMask: Int = Format.NO_VALUE
 
     private var activeChannels: List<DownmixChannel> = emptyList()
+    private var activeChannelIds: List<String> = emptyList()
     private var activeChannelMask: Int = Format.NO_VALUE
 
-    // LFE 125 Hz filters: 4th-order Butterworth OR 4th-order Linkwitz-Riley (LR4)
+    // LFE 125 Hz 4th-order Butterworth LPF (two cascaded 2nd-order sections)
     private var bwCoeffs1 = BiquadCoefficients()
     private var bwCoeffs2 = BiquadCoefficients()
-    private var lr4Coeffs = BiquadCoefficients()
-    private var ap2Coeffs = BiquadCoefficients()
     private val lfeState1 = BiquadState()
     private val lfeState2 = BiquadState()
-    private val apStateL = BiquadState()
-    private val apStateR = BiquadState()
-    private var appliedLfeFilterMode = DownmixLfeFilterMode.BUTTERWORTH_4_DELAY
 
     // Non-LFE dry delay line (172 samples @ 48 kHz = 3.58333 ms)
     private var delaySamples = DEFAULT_DELAY_SAMPLES
@@ -113,9 +107,11 @@ class MultichannelDownmixAudioProcessor : BaseAudioProcessor() {
     private var seenLocalClipResetGen = 0L
     private var seenMonitorClipResetGen = 0L
     private var totalClippedSamples = 0L
+    private var lastPublishedClipCount = 0L
     private var publishSeq = 0L
 
-    // Metering accumulators (written on audio thread; snapshot built only when UI observes)
+    // Metering accumulators (written on audio thread; slices pushed every ~16.67 ms when UI observes)
+    private var sliceFrames = DEFAULT_SLICE_FRAMES
     private var meterInPeak = DoubleArray(0)
     private var meterInSumSq = DoubleArray(0)
     private var meterContribPeakL = DoubleArray(0)
@@ -131,7 +127,6 @@ class MultichannelDownmixAudioProcessor : BaseAudioProcessor() {
     private var meterClippingL = false
     private var meterClippingR = false
     private var meterFrames = 0L
-    private var lastPublishNs = 0L
 
     fun setPendingChannelMask(channelMask: Int) {
         pendingChannelMask = channelMask
@@ -140,6 +135,7 @@ class MultichannelDownmixAudioProcessor : BaseAudioProcessor() {
     fun resetClipCounter() {
         localClipResetGen.incrementAndGet()
         if (isPrimaryChain) {
+            lastPublishedClipCount = 0L
             val currentSnap = MultichannelDownmixMonitor.snapshot.value
             if (currentSnap.clippedSamples != 0L || currentSnap.clippingLeft || currentSnap.clippingRight) {
                 MultichannelDownmixMonitor.publish(
@@ -174,10 +170,13 @@ class MultichannelDownmixAudioProcessor : BaseAudioProcessor() {
         if (!effectiveEnabled || chCount <= 2) {
             isActivelyDownmixing = false
             activeChannels = emptyList()
+            activeChannelIds = emptyList()
             totalClippedSamples = 0L
+            lastPublishedClipCount = 0L
             seenLocalClipResetGen = localClipResetGen.get()
             seenMonitorClipResetGen = MultichannelDownmixMonitor.clipResetGeneration()
             if (isPrimaryChain) {
+                MultichannelDownmixMonitor.clearSlices()
                 val layout = if (chCount > 2) {
                     DownmixChannel.resolveChannelLayout(chCount, mask)
                 } else {
@@ -193,7 +192,6 @@ class MultichannelDownmixAudioProcessor : BaseAudioProcessor() {
                         inputChannelMask = if (mask == Format.NO_VALUE) 0 else mask,
                         sampleRateHz = sr,
                         dryDelaySamples = computeDelaySamples(sr),
-                        lfeFilterMode = current.lfeFilterMode,
                         layoutName = DownmixChannel.layoutLabel(chCount),
                         channels = buildMeterList(layout, current, active = false),
                         clippedSamples = 0L,
@@ -207,8 +205,9 @@ class MultichannelDownmixAudioProcessor : BaseAudioProcessor() {
 
         val resolved = DownmixChannel.resolveChannelLayout(chCount, mask)
         activeChannels = resolved
+        activeChannelIds = resolved.map { it.id }
         isActivelyDownmixing = true
-        appliedLfeFilterMode = current.lfeFilterMode
+        sliceFrames = (sr / 60.0).roundToInt().coerceAtLeast(128)
 
         // 4th-order Butterworth LPF at 125 Hz (two cascaded 2nd-order sections)
         bwCoeffs1 = BiquadUtils.computeCoefficients(
@@ -225,19 +224,6 @@ class MultichannelDownmixAudioProcessor : BaseAudioProcessor() {
             filterType = ParametricEqFilterType.LOW_PASS,
             sampleRate = sr.toDouble(),
         )
-        // 4th-order Linkwitz-Riley (LR4) LPF + matched 2nd-order All-Pass at 125 Hz
-        lr4Coeffs = BiquadUtils.computeCoefficients(
-            frequency = LFE_CUTOFF_HZ,
-            gainDb = 0.0,
-            q = LR4_Q,
-            filterType = ParametricEqFilterType.LOW_PASS,
-            sampleRate = sr.toDouble(),
-        )
-        ap2Coeffs = BiquadUtils.computeAllPassCoefficients(
-            frequency = LFE_CUTOFF_HZ,
-            q = LR4_Q,
-            sampleRate = sr.toDouble(),
-        )
         resetFilterStates(sr)
 
         slotAudible = BooleanArray(chCount)
@@ -250,16 +236,19 @@ class MultichannelDownmixAudioProcessor : BaseAudioProcessor() {
         meterContribPeakL = DoubleArray(chCount)
         meterContribPeakR = DoubleArray(chCount)
         totalClippedSamples = 0L
-        lastPublishNs = 0L
+        lastPublishedClipCount = 0L
         seenLocalClipResetGen = localClipResetGen.get()
         seenMonitorClipResetGen = MultichannelDownmixMonitor.clipResetGeneration()
         resetMeterAccumulators()
+        if (isPrimaryChain) {
+            MultichannelDownmixMonitor.clearSlices()
+        }
 
         val maskHex = if (mask == Format.NO_VALUE) "unset" else "0x${Integer.toHexString(mask)}"
         Log.i(
             TAG,
             "configured: ${sr}Hz ${chCount}ch (mask=$maskHex) [${resolved.joinToString(",") { it.id }}] " +
-                "-> 2ch stereo, mode=${appliedLfeFilterMode.key}, fc=${LFE_CUTOFF_HZ}Hz, dryDelay=${delaySamples}spl",
+                "-> 2ch stereo, Butterworth-4=${LFE_CUTOFF_HZ}Hz, dryDelay=${delaySamples}spl, slice=${sliceFrames}spl",
         )
 
         if (isPrimaryChain) {
@@ -273,7 +262,6 @@ class MultichannelDownmixAudioProcessor : BaseAudioProcessor() {
                     inputChannelMask = if (mask == Format.NO_VALUE) 0 else mask,
                     sampleRateHz = sr,
                     dryDelaySamples = delaySamples,
-                    lfeFilterMode = appliedLfeFilterMode,
                     layoutName = DownmixChannel.layoutLabel(chCount),
                     channels = buildMeterList(resolved, current, active = true),
                     clippedSamples = 0L,
@@ -289,34 +277,36 @@ class MultichannelDownmixAudioProcessor : BaseAudioProcessor() {
     override fun onFlush() {
         resetFilterStates(inputAudioFormat.sampleRate)
         totalClippedSamples = 0L
-        lastPublishNs = 0L
+        lastPublishedClipCount = 0L
         seenLocalClipResetGen = localClipResetGen.get()
         seenMonitorClipResetGen = MultichannelDownmixMonitor.clipResetGeneration()
         resetMeterAccumulators()
+        if (isPrimaryChain) {
+            MultichannelDownmixMonitor.clearSlices()
+        }
     }
 
     override fun onReset() {
         isActivelyDownmixing = false
         activeChannels = emptyList()
+        activeChannelIds = emptyList()
         lfeState1.reset()
         lfeState2.reset()
-        apStateL.reset()
-        apStateR.reset()
         dryDelayL = DoubleArray(DEFAULT_DELAY_SAMPLES)
         dryDelayR = DoubleArray(DEFAULT_DELAY_SAMPLES)
         dryDelayIndex = 0
         totalClippedSamples = 0L
-        lastPublishNs = 0L
+        lastPublishedClipCount = 0L
         seenLocalClipResetGen = localClipResetGen.get()
         seenMonitorClipResetGen = MultichannelDownmixMonitor.clipResetGeneration()
         resetMeterAccumulators()
         if (isPrimaryChain) {
+            MultichannelDownmixMonitor.clearSlices()
             publishSeq++
             MultichannelDownmixMonitor.publish(
                 MultichannelDownmixMonitor.Snapshot(
                     isActive = false,
                     isDownmixing = false,
-                    lfeFilterMode = config.lfeFilterMode,
                     channels = MultichannelDownmixMonitor.defaultMeters(config),
                     clippedSamples = 0L,
                     preampDb = config.preampDb,
@@ -329,8 +319,6 @@ class MultichannelDownmixAudioProcessor : BaseAudioProcessor() {
     private fun resetFilterStates(sampleRateHz: Int) {
         lfeState1.reset()
         lfeState2.reset()
-        apStateL.reset()
-        apStateR.reset()
         val targetDelay = computeDelaySamples(sampleRateHz)
         if (dryDelayL.size != targetDelay) {
             dryDelayL = DoubleArray(targetDelay)
@@ -341,7 +329,6 @@ class MultichannelDownmixAudioProcessor : BaseAudioProcessor() {
         }
         delaySamples = targetDelay
         dryDelayIndex = 0
-        lastPublishNs = 0L
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
@@ -366,6 +353,7 @@ class MultichannelDownmixAudioProcessor : BaseAudioProcessor() {
         val curMonitorGen = if (isPrimaryChain) MultichannelDownmixMonitor.clipResetGeneration() else seenMonitorClipResetGen
         if (curLocalGen != seenLocalClipResetGen || curMonitorGen != seenMonitorClipResetGen) {
             totalClippedSamples = 0L
+            lastPublishedClipCount = 0L
             meterClippingL = false
             meterClippingR = false
             seenLocalClipResetGen = curLocalGen
@@ -373,12 +361,6 @@ class MultichannelDownmixAudioProcessor : BaseAudioProcessor() {
         }
 
         val current = config
-        if (current.lfeFilterMode != appliedLfeFilterMode) {
-            resetFilterStates(inputAudioFormat.sampleRate)
-            appliedLfeFilterMode = current.lfeFilterMode
-        }
-
-        val useLr4AllPass = appliedLfeFilterMode == DownmixLfeFilterMode.LR4_ALLPASS
         var activePreampDb = current.preampDb.toDouble()
         var preampLinear = 10.0.pow(activePreampDb / 20.0)
         var autoAdjustedPreampDb: Float? = null
@@ -394,9 +376,9 @@ class MultichannelDownmixAudioProcessor : BaseAudioProcessor() {
         var dIdx = dryDelayIndex
         val dBufL = dryDelayL
         val dBufR = dryDelayR
-        val lfeSec1 = if (useLr4AllPass) lr4Coeffs else bwCoeffs1
-        val lfeSec2 = if (useLr4AllPass) lr4Coeffs else bwCoeffs2
-        val apCoeffs = ap2Coeffs
+        val lfeSec1 = bwCoeffs1
+        val lfeSec2 = bwCoeffs2
+        val targetSliceFrames = sliceFrames
 
         for (frame in 0 until frameCount) {
             var drySumL = 0.0
@@ -411,7 +393,7 @@ class MultichannelDownmixAudioProcessor : BaseAudioProcessor() {
                 val gR = slotGainR[ch]
 
                 if (slotIsLfe[ch]) {
-                    // Always advance LFE filter state so unmuting/mode operation stays click-free.
+                    // Always advance Butterworth state so unmuting stays click-free.
                     val mid = lfeState1.process(sample, lfeSec1)
                     val filtered = lfeState2.process(mid, lfeSec2)
                     val contribL = if (audible) filtered * gL else 0.0
@@ -444,20 +426,12 @@ class MultichannelDownmixAudioProcessor : BaseAudioProcessor() {
                 }
             }
 
-            val alignedDryL: Double
-            val alignedDryR: Double
-            if (useLr4AllPass) {
-                // Phase-match non-LFE channels with 2nd-order All-Pass (zero pre-ringing, 0 dB flat amplitude).
-                alignedDryL = apStateL.process(drySumL, apCoeffs)
-                alignedDryR = apStateR.process(drySumR, apCoeffs)
-            } else {
-                // Delay non-LFE dry bus by 172 samples (3.58333 ms @ 48 kHz) to align with 125 Hz Butterworth LPF.
-                alignedDryL = dBufL[dIdx]
-                alignedDryR = dBufR[dIdx]
-                dBufL[dIdx] = drySumL
-                dBufR[dIdx] = drySumR
-                dIdx = if (dIdx + 1 >= delayLen) 0 else dIdx + 1
-            }
+            // Delay non-LFE dry bus by 172 samples (3.58333 ms @ 48 kHz) to align with 125 Hz Butterworth LPF.
+            val alignedDryL = dBufL[dIdx]
+            val alignedDryR = dBufR[dIdx]
+            dBufL[dIdx] = drySumL
+            dBufR[dIdx] = drySumR
+            dIdx = if (dIdx + 1 >= delayLen) 0 else dIdx + 1
 
             val summedL = alignedDryL + lfeOutL
             val summedR = alignedDryR + lfeOutR
@@ -502,6 +476,10 @@ class MultichannelDownmixAudioProcessor : BaseAudioProcessor() {
                 meterOutSumSqL += finalL * finalL
                 meterOutSumSqR += finalR * finalR
                 meterFrames++
+                if (meterFrames >= targetSliceFrames) {
+                    pushCurrentMeterSlice(activePreampDb.toFloat())
+                    resetMeterAccumulators()
+                }
             }
 
             writeSampleNormalized(output, encoding, finalL)
@@ -516,74 +494,63 @@ class MultichannelDownmixAudioProcessor : BaseAudioProcessor() {
             onAutoHeadroomAdjusted?.invoke(autoAdjustedPreampDb)
         }
 
-        if (measureMeters && meterFrames > 0L) {
-            val nowNs = System.nanoTime()
-            if (nowNs - lastPublishNs >= METER_PUBLISH_INTERVAL_NS) {
-                lastPublishNs = nowNs
-                publishLiveMeters(current, activePreampDb.toFloat())
-                resetMeterAccumulators()
-            }
-        }
-    }
-
-    private fun publishLiveMeters(current: DownmixConfig, effectivePreampDb: Float) {
-        val chCount = inputAudioFormat.channelCount
-        val resolved = activeChannels
-        val invFrames = 1.0 / meterFrames.coerceAtLeast(1L).toDouble()
-
-        val activeMeters = ArrayList<MultichannelDownmixMonitor.ChannelMeter>(
-            maxOf(chCount, DownmixChannel.LAYOUT_7_1_4.size),
-        )
-        val seenIds = HashSet<String>(chCount * 2)
-        for (ch in 0 until chCount) {
-            val def = resolved[ch]
-            seenIds.add(def.id)
-            activeMeters.add(
-                MultichannelDownmixMonitor.ChannelMeter(
-                    channel = def,
-                    inputPeakDb = linearToDb(meterInPeak[ch]),
-                    inputRmsDb = linearToDb(sqrt(meterInSumSq[ch] * invFrames)),
-                    contributedLeftPeakDb = linearToDb(meterContribPeakL[ch]),
-                    contributedRightPeakDb = linearToDb(meterContribPeakR[ch]),
-                    audible = current.isChannelAudible(def.id),
-                    activeInStream = true,
+        if (isPrimaryChain && (totalClippedSamples != lastPublishedClipCount || autoAdjustedPreampDb != null)) {
+            lastPublishedClipCount = totalClippedSamples
+            publishSeq++
+            MultichannelDownmixMonitor.publish(
+                MultichannelDownmixMonitor.snapshot.value.copy(
+                    isActive = true,
+                    isDownmixing = true,
+                    clippingLeft = meterClippingL,
+                    clippingRight = meterClippingR,
+                    clippedSamples = totalClippedSamples,
+                    preampDb = activePreampDb.toFloat(),
+                    publishSequence = publishSeq,
                 ),
             )
         }
-        // Keep remaining 7.1.4 slots visible (dimmed) when playing e.g. 5.1 or 7.1 streams.
-        for (def in DownmixChannel.LAYOUT_7_1_4) {
-            if (def.id !in seenIds) {
-                activeMeters.add(
-                    MultichannelDownmixMonitor.ChannelMeter(
-                        channel = def,
-                        audible = current.isChannelAudible(def.id),
-                        activeInStream = false,
-                    ),
-                )
-            }
+    }
+
+    private fun pushCurrentMeterSlice(effectivePreampDb: Float) {
+        val chCount = inputAudioFormat.channelCount
+        val sr = inputAudioFormat.sampleRate.coerceAtLeast(1)
+        val invFrames = 1.0 / meterFrames.coerceAtLeast(1L).toDouble()
+
+        val chInPeak = FloatArray(chCount)
+        val chInRms = FloatArray(chCount)
+        val chContribPeak = FloatArray(chCount)
+        for (ch in 0 until chCount) {
+            chInPeak[ch] = linearToDb(meterInPeak[ch])
+            chInRms[ch] = linearToDb(sqrt(meterInSumSq[ch] * invFrames))
+            chContribPeak[ch] = linearToDb(maxOf(meterContribPeakL[ch], meterContribPeakR[ch]))
         }
 
+        MultichannelDownmixMonitor.pushSlice(
+            MultichannelDownmixMonitor.MeterSlice(
+                sliceDurationMs = meterFrames.toFloat() * 1000f / sr.toFloat(),
+                sampleRateHz = sr,
+                inputChannelCount = chCount,
+                channelIds = activeChannelIds,
+                channelInPeakDb = chInPeak,
+                channelInRmsDb = chInRms,
+                channelContribPeakDb = chContribPeak,
+                preSumLeftPeakDb = linearToDb(meterPreSumPeakL),
+                preSumRightPeakDb = linearToDb(meterPreSumPeakR),
+                preSumLeftRmsDb = linearToDb(sqrt(meterPreSumSumSqL * invFrames)),
+                preSumRightRmsDb = linearToDb(sqrt(meterPreSumSumSqR * invFrames)),
+                outLeftPeakDb = linearToDb(meterOutPeakL),
+                outRightPeakDb = linearToDb(meterOutPeakR),
+                outLeftRmsDb = linearToDb(sqrt(meterOutSumSqL * invFrames)),
+                outRightRmsDb = linearToDb(sqrt(meterOutSumSqR * invFrames)),
+                clippedSamples = totalClippedSamples,
+            ),
+        )
+        lastPublishedClipCount = totalClippedSamples
         publishSeq++
         MultichannelDownmixMonitor.publish(
-            MultichannelDownmixMonitor.Snapshot(
+            MultichannelDownmixMonitor.snapshot.value.copy(
                 isActive = true,
                 isDownmixing = true,
-                bypassedByBitPerfect = false,
-                inputChannelCount = chCount,
-                inputChannelMask = if (activeChannelMask == Format.NO_VALUE) 0 else activeChannelMask,
-                sampleRateHz = inputAudioFormat.sampleRate,
-                dryDelaySamples = delaySamples,
-                lfeFilterMode = appliedLfeFilterMode,
-                layoutName = DownmixChannel.layoutLabel(chCount),
-                channels = activeMeters,
-                summedLeftPrePreampDb = linearToDb(meterPreSumPeakL),
-                summedRightPrePreampDb = linearToDb(meterPreSumPeakR),
-                summedLeftPrePreampRmsDb = linearToDb(sqrt(meterPreSumSumSqL * invFrames)),
-                summedRightPrePreampRmsDb = linearToDb(sqrt(meterPreSumSumSqR * invFrames)),
-                outputLeftPeakDb = linearToDb(meterOutPeakL),
-                outputRightPeakDb = linearToDb(meterOutPeakR),
-                outputLeftRmsDb = linearToDb(sqrt(meterOutSumSqL * invFrames)),
-                outputRightRmsDb = linearToDb(sqrt(meterOutSumSqR * invFrames)),
                 clippingLeft = meterClippingL,
                 clippingRight = meterClippingR,
                 clippedSamples = totalClippedSamples,
@@ -700,13 +667,11 @@ class MultichannelDownmixAudioProcessor : BaseAudioProcessor() {
         private const val CLIP_THRESHOLD = 0.9999
         private const val AUTO_HEADROOM_CEILING = 0.9885530946569389 // -0.1 dBFS
         private const val AUTO_HEADROOM_SAFETY_MARGIN_DB = 0.5
-        private const val METER_PUBLISH_INTERVAL_NS = 16_000_000L
+        private const val DEFAULT_SLICE_FRAMES = 800
 
         // 4th-order Butterworth pole Q factors: 1 / (2 * cos((2k + 1) * pi / 8))
         private val BUTTERWORTH_4_Q1 = 1.0 / (2.0 * cos(PI / 8.0))
         private val BUTTERWORTH_4_Q2 = 1.0 / (2.0 * cos(3.0 * PI / 8.0))
-        // 4th-order Linkwitz-Riley (LR4) & matching 2nd-order All-Pass Q factor
-        private val LR4_Q = 1.0 / sqrt(2.0)
 
         fun computeDelaySamples(sampleRateHz: Int): Int = when {
             sampleRateHz <= 0 -> DEFAULT_DELAY_SAMPLES

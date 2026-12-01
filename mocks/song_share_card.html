@@ -1,0 +1,1704 @@
+<!doctype html>
+<html lang="ja" data-xtheme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tinque 曲共有カード &amp; シート Mock</title>
+<style>
+  :root {
+    --bg: #0f0f13;
+    --panel: #18181f;
+    --panel-2: #20202a;
+    --text: #f3f2f7;
+    --sub: #9d9aa8;
+    --line: rgba(255, 255, 255, 0.1);
+    --accent: #fa2d48;
+    --chip-bg: rgba(255, 255, 255, 0.06);
+    --chip-on-bg: #ffffff;
+    --chip-on-fg: #111116;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px 20px 56px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Noto Sans JP", "Hiragino Sans", system-ui, sans-serif;
+    line-height: 1.5;
+  }
+
+  .wrap {
+    max-width: 1280px;
+    margin: 0 auto;
+  }
+
+  header {
+    margin-bottom: 18px;
+  }
+  header h1 {
+    font-size: 22px;
+    font-weight: 800;
+    margin: 0 0 6px;
+    letter-spacing: -0.02em;
+  }
+  header p {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--sub);
+    max-width: 820px;
+  }
+
+  /* Control bar */
+  .controls-box {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    padding: 14px 16px;
+    margin-bottom: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .control-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .control-label {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--sub);
+    min-width: 96px;
+  }
+  .chip {
+    border: 1px solid var(--line);
+    background: var(--chip-bg);
+    color: var(--text);
+    border-radius: 999px;
+    padding: 6px 13px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background .15s, color .15s, border-color .15s, transform .1s;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .chip:hover {
+    border-color: rgba(255, 255, 255, 0.25);
+  }
+  .chip:active {
+    transform: scale(0.98);
+  }
+  .chip.on {
+    background: var(--chip-on-bg);
+    color: var(--chip-on-fg);
+    border-color: transparent;
+  }
+  .chip-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+  .upload-btn {
+    position: relative;
+    overflow: hidden;
+  }
+  .upload-btn input[type="file"] {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  /* Section headings */
+  .section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0 0 12px;
+  }
+  .section-head h2 {
+    font-size: 16px;
+    font-weight: 800;
+    margin: 0;
+  }
+  .section-head span {
+    font-size: 12px;
+    color: var(--sub);
+  }
+
+  /* Card Grid */
+  .variants-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+    margin-bottom: 30px;
+  }
+  @media (max-width: 900px) {
+    .variants-grid { grid-template-columns: 1fr; }
+  }
+
+  .variant-item {
+    background: var(--panel);
+    border: 1.5px solid var(--line);
+    border-radius: 22px;
+    padding: 14px;
+    cursor: pointer;
+    transition: border-color .18s, box-shadow .18s, transform .15s;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .variant-item:hover {
+    border-color: rgba(255, 255, 255, 0.24);
+  }
+  .variant-item.selected {
+    border-color: #ffffff;
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.14);
+  }
+  .variant-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .variant-title {
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .variant-badge {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--sub);
+  }
+  .variant-item.selected .variant-badge {
+    background: #ffffff;
+    color: #111116;
+  }
+  .variant-note {
+    font-size: 12px;
+    color: var(--sub);
+    margin: 0;
+  }
+
+  /* Stage for cards (scales cleanly) */
+  .card-stage {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: #0b0b0f;
+    border-radius: 14px;
+    padding: 10px;
+    overflow: hidden;
+  }
+
+  /* =========================================================
+     SHARED SONG CARD STYLES (used both in Grid & X Preview)
+     Container queries allow exact scaling anywhere!
+     ========================================================= */
+  .song-card-frame {
+    width: 100%;
+    container-type: inline-size;
+    position: relative;
+    overflow: hidden;
+    border-radius: 16px;
+    user-select: none;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+  }
+  .song-card-frame.ratio-16-9 {
+    aspect-ratio: 16 / 9;
+  }
+  .song-card-frame.ratio-1-1 {
+    max-width: 340px;
+    aspect-ratio: 1 / 1;
+  }
+
+  .card-inner {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    color: #ffffff;
+  }
+
+  .tinque-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 1.5cqi;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: rgba(255, 255, 255, 0.92);
+  }
+  .tinque-brand svg {
+    width: 3.4cqi;
+    height: 3.4cqi;
+    flex-shrink: 0;
+  }
+  .tinque-brand span {
+    font-size: 2.7cqi;
+  }
+
+  .quality-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 1.1cqi;
+    padding: 0.9cqi 2.1cqi;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    font-size: 2.2cqi;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(8px);
+    white-space: nowrap;
+  }
+  .quality-pill.hidden { display: none; }
+
+  .line-clamp-2 {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .line-clamp-1 {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* ---- Variant A: Horizontal Mesh ---- */
+  .card-a {
+    background: var(--c-deep);
+  }
+  .card-a .mesh-bg {
+    position: absolute;
+    inset: -20%;
+    background-size: cover;
+    background-position: center;
+    filter: blur(26px) saturate(1.35) brightness(0.68);
+    transform: scale(1.18);
+  }
+  .card-a .mesh-scrim {
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(circle at 22% 50%, var(--c-glow), transparent 62%),
+      linear-gradient(125deg, rgba(10, 10, 14, 0.35) 0%, rgba(10, 10, 14, 0.72) 100%);
+  }
+  .card-a .content {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    padding: 5.5cqi;
+    display: flex;
+    align-items: center;
+    gap: 5cqi;
+  }
+  .card-a .art-wrap {
+    width: 39cqi;
+    height: 39cqi;
+    flex-shrink: 0;
+    border-radius: 3.4cqi;
+    overflow: hidden;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.16);
+  }
+  .card-a .art-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .card-a .meta {
+    flex: 1;
+    min-width: 0;
+    height: 39cqi;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .card-a .eyebrow {
+    font-size: 2.2cqi;
+    font-weight: 800;
+    letter-spacing: 0.16em;
+    color: var(--c-tint);
+    text-transform: uppercase;
+    margin-bottom: 1.2cqi;
+  }
+  .card-a .title {
+    font-size: 5.1cqi;
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+  }
+  .card-a .artist {
+    font-size: 3.3cqi;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.84);
+    margin-top: 1.1cqi;
+  }
+  .card-a .album {
+    font-size: 2.5cqi;
+    color: rgba(255, 255, 255, 0.6);
+    margin-top: 0.7cqi;
+  }
+  .card-a .album.hidden { display: none; }
+  .card-a .footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2cqi;
+    padding-top: 1.5cqi;
+  }
+
+  /* ---- Variant B: Liquid Glass Floating ---- */
+  .card-b {
+    background: var(--c-deep);
+  }
+  .card-b .ambient {
+    position: absolute;
+    inset: -15%;
+    background-size: cover;
+    background-position: center;
+    filter: blur(22px) saturate(1.5) brightness(0.82);
+  }
+  .card-b .ambient-overlay {
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(circle at 18% 18%, var(--c-glow), transparent 55%),
+      radial-gradient(circle at 85% 82%, var(--c-accent-soft), transparent 55%),
+      rgba(12, 12, 18, 0.28);
+  }
+  .card-b .glass-panel {
+    position: relative;
+    z-index: 1;
+    margin: 4.4cqi;
+    height: calc(100% - 8.8cqi);
+    border-radius: 4.5cqi;
+    padding: 4.2cqi;
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.08));
+    border: 1px solid rgba(255, 255, 255, 0.34);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.42),
+      0 14px 34px rgba(0, 0, 0, 0.38);
+    backdrop-filter: blur(22px) saturate(1.4);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .card-b .top-row {
+    display: flex;
+    align-items: center;
+    gap: 4.2cqi;
+    min-height: 0;
+  }
+  .card-b .art-wrap {
+    width: 27cqi;
+    height: 27cqi;
+    flex-shrink: 0;
+    border-radius: 2.8cqi;
+    overflow: hidden;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.38), 0 0 0 1px rgba(255, 255, 255, 0.25);
+  }
+  .card-b .art-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .card-b .meta {
+    flex: 1;
+    min-width: 0;
+  }
+  .card-b .title {
+    font-size: 4.6cqi;
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.25);
+  }
+  .card-b .artist {
+    font-size: 3.1cqi;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.88);
+    margin-top: 1cqi;
+  }
+  .card-b .album {
+    font-size: 2.3cqi;
+    color: rgba(255, 255, 255, 0.7);
+    margin-top: 0.6cqi;
+  }
+  .card-b .album.hidden { display: none; }
+  .card-b .bar-row {
+    display: flex;
+    align-items: center;
+    gap: 2.2cqi;
+  }
+  .card-b .progress-track {
+    flex: 1;
+    height: 0.95cqi;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.24);
+    overflow: hidden;
+  }
+  .card-b .progress-fill {
+    width: 38%;
+    height: 100%;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.92);
+  }
+  .card-b .time-txt {
+    font-size: 2.1cqi;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.75);
+    font-variant-numeric: tabular-nums;
+  }
+  .card-b .bottom-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2cqi;
+  }
+
+  /* ---- Variant C: Poster Square (1:1) ---- */
+  .card-c {
+    background: var(--c-deep);
+  }
+  .card-c .mesh-bg {
+    position: absolute;
+    inset: -20%;
+    background-size: cover;
+    background-position: center;
+    filter: blur(30px) saturate(1.4) brightness(0.62);
+  }
+  .card-c .mesh-scrim {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(10, 10, 15, 0.18) 0%, rgba(10, 10, 15, 0.55) 55%, rgba(8, 8, 12, 0.88) 100%);
+  }
+  .card-c .content {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    padding: 7.5cqi;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: center;
+    text-align: center;
+  }
+  .card-c .art-wrap {
+    width: 52cqi;
+    height: 52cqi;
+    border-radius: 4.5cqi;
+    overflow: hidden;
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.58), 0 0 0 1px rgba(255, 255, 255, 0.16);
+  }
+  .card-c .art-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .card-c .meta {
+    width: 100%;
+    min-width: 0;
+  }
+  .card-c .title {
+    font-size: 5.5cqi;
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+  }
+  .card-c .artist {
+    font-size: 3.5cqi;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.84);
+    margin-top: 1.2cqi;
+  }
+  .card-c .album {
+    font-size: 2.7cqi;
+    color: rgba(255, 255, 255, 0.58);
+    margin-top: 0.8cqi;
+  }
+  .card-c .album.hidden { display: none; }
+  .card-c .footer {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2cqi;
+  }
+  .card-c .quality-pill { font-size: 2.5cqi; padding: 1cqi 2.4cqi; }
+  .card-c .tinque-brand svg { width: 4cqi; height: 4cqi; }
+  .card-c .tinque-brand span { font-size: 3.1cqi; }
+
+  /* ---- Variant D: Editorial Minimal (16:9) ---- */
+  .card-d {
+    background: var(--c-surface);
+  }
+  .card-d .corner-glow {
+    position: absolute;
+    left: -8%;
+    top: -22%;
+    width: 58%;
+    height: 140%;
+    background: radial-gradient(circle, var(--c-glow) 0%, transparent 70%);
+    opacity: 0.55;
+    pointer-events: none;
+  }
+  .card-d .content {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    padding: 5.2cqi 5.8cqi;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .card-d .main-row {
+    display: flex;
+    align-items: center;
+    gap: 5cqi;
+    flex: 1;
+    min-height: 0;
+  }
+  .card-d .art-wrap {
+    width: 31cqi;
+    height: 31cqi;
+    flex-shrink: 0;
+    border-radius: 2.6cqi;
+    overflow: hidden;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.14);
+  }
+  .card-d .art-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .card-d .meta {
+    flex: 1;
+    min-width: 0;
+  }
+  .card-d .kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 1.4cqi;
+    font-size: 2.1cqi;
+    font-weight: 700;
+    color: var(--c-tint);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 1.3cqi;
+  }
+  .card-d .kicker-dot {
+    width: 1.4cqi;
+    height: 1.4cqi;
+    border-radius: 50%;
+    background: var(--c-tint);
+  }
+  .card-d .title {
+    font-size: 5cqi;
+    font-weight: 800;
+    line-height: 1.16;
+    letter-spacing: -0.02em;
+  }
+  .card-d .artist {
+    font-size: 3.3cqi;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.82);
+    margin-top: 1.2cqi;
+  }
+  .card-d .album {
+    font-size: 2.4cqi;
+    color: rgba(255, 255, 255, 0.55);
+    margin-top: 0.7cqi;
+  }
+  .card-d .album.hidden { display: none; }
+  .card-d .divider {
+    height: 1px;
+    background: rgba(255, 255, 255, 0.12);
+    margin: 2.4cqi 0 2cqi;
+  }
+  .card-d .footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2cqi;
+  }
+  .card-d .listening-tag {
+    font-size: 2.3cqi;
+    color: rgba(255, 255, 255, 0.56);
+    font-weight: 600;
+  }
+
+  /* =========================================================
+     BOTTOM WORKBENCH: X TIMELINE PREVIEW + SHARE SHEET MOCK
+     ========================================================= */
+  .workbench {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(320px, 0.85fr);
+    gap: 22px;
+    align-items: start;
+  }
+  @media (max-width: 980px) {
+    .workbench { grid-template-columns: 1fr; }
+  }
+
+  .panel-box {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    padding: 18px;
+  }
+
+  /* X (Twitter) Mock */
+  .x-timeline {
+    border-radius: 18px;
+    padding: 16px;
+    border: 1px solid;
+    transition: background .2s, color .2s, border-color .2s;
+  }
+  [data-xtheme="dark"] .x-timeline {
+    background: #000000;
+    color: #e7e9ea;
+    border-color: #2f3336;
+  }
+  [data-xtheme="light"] .x-timeline {
+    background: #ffffff;
+    color: #0f1419;
+    border-color: #eff3f4;
+  }
+  .x-post {
+    display: flex;
+    gap: 12px;
+  }
+  .x-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: linear-gradient(135deg, #fa2d48, #6c5ce7);
+    display: grid;
+    place-items: center;
+    color: #fff;
+    font-weight: 800;
+    font-size: 15px;
+  }
+  .x-body {
+    flex: 1;
+    min-width: 0;
+  }
+  .x-user-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+  }
+  .x-name { font-weight: 800; }
+  .x-handle {
+    font-size: 13px;
+    opacity: 0.58;
+  }
+  .x-text {
+    margin: 5px 0 11px;
+    font-size: 14.5px;
+    line-height: 1.5;
+    white-space: pre-line;
+    word-break: break-word;
+  }
+  .x-link {
+    color: #1d9bf0;
+    text-decoration: none;
+  }
+  .x-hashtag {
+    color: #1d9bf0;
+  }
+  .x-media-wrap {
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid rgba(128, 128, 128, 0.25);
+    display: flex;
+    justify-content: center;
+    background: #0b0b0f;
+  }
+  .x-media-wrap .song-card-frame {
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .x-media-wrap .song-card-frame.ratio-1-1 {
+    max-width: 100%;
+  }
+  .x-actions-bar {
+    display: flex;
+    justify-content: space-between;
+    max-width: 360px;
+    margin-top: 12px;
+    font-size: 12px;
+    opacity: 0.58;
+  }
+
+  /* Share Sheet Phone Mock */
+  .phone-sheet {
+    background: #141419;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 30px;
+    padding: 10px 16px 18px;
+    box-shadow: 0 20px 44px rgba(0, 0, 0, 0.5);
+  }
+  .sheet-handle {
+    width: 36px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.3);
+    margin: 0 auto 12px;
+  }
+  .sheet-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .sheet-title-row h3 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 800;
+  }
+  .sheet-sub {
+    font-size: 11.5px;
+    color: var(--sub);
+  }
+  .sheet-preview-box {
+    background: #0c0c10;
+    border-radius: 16px;
+    padding: 10px;
+    display: flex;
+    justify-content: center;
+    margin-bottom: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .sheet-preview-box .song-card-frame.ratio-1-1 {
+    max-width: 210px;
+  }
+  .sheet-style-pills {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 14px;
+    overflow-x: auto;
+  }
+  .mini-pill {
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text);
+    border-radius: 999px;
+    padding: 5px 11px;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .mini-pill.on {
+    background: #ffffff;
+    color: #111116;
+    border-color: transparent;
+  }
+
+  .yt-box {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 16px;
+    padding: 11px;
+    margin-bottom: 14px;
+  }
+  .yt-box-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .yt-box-title {
+    font-size: 12.5px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .yt-badge {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #ff0033;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+  .yt-search-row {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  .yt-search-input {
+    flex: 1;
+    min-width: 0;
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 10px;
+    padding: 6px 10px;
+    color: #fff;
+    font-size: 12px;
+    outline: none;
+  }
+  .yt-search-input:focus {
+    border-color: rgba(255, 255, 255, 0.36);
+  }
+  .yt-candidates {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .yt-cand {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 7px 8px;
+    border-radius: 11px;
+    border: 1px solid transparent;
+    background: rgba(255, 255, 255, 0.03);
+    cursor: pointer;
+    text-align: left;
+    color: var(--text);
+    width: 100%;
+    transition: background .12s, border-color .12s;
+  }
+  .yt-cand:hover {
+    background: rgba(255, 255, 255, 0.07);
+  }
+  .yt-cand.on {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.32);
+  }
+  .yt-cand-thumb {
+    width: 34px;
+    height: 34px;
+    border-radius: 7px;
+    object-fit: cover;
+    flex-shrink: 0;
+    background: #272730;
+  }
+  .yt-cand-info {
+    flex: 1;
+    min-width: 0;
+  }
+  .yt-cand-title {
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .yt-cand-sub {
+    font-size: 11px;
+    color: var(--sub);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .yt-cand-tag {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(46, 204, 113, 0.18);
+    color: #7bed9f;
+    flex-shrink: 0;
+  }
+  .yt-radio {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+  }
+  .yt-cand.on .yt-radio {
+    border-color: #ffffff;
+  }
+  .yt-cand.on .yt-radio::after {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #ffffff;
+  }
+
+  .sheet-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .act-btn {
+    border: none;
+    border-radius: 13px;
+    padding: 12px 10px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: opacity .15s, transform .1s;
+  }
+  .act-btn:active { transform: scale(0.98); }
+  .act-btn.secondary {
+    background: rgba(255, 255, 255, 0.1);
+    color: #ffffff;
+  }
+  .act-btn.primary {
+    background: #ffffff;
+    color: #111116;
+    grid-column: 1 / -1;
+  }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%) translateY(16px);
+    background: #ffffff;
+    color: #111116;
+    padding: 9px 16px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    font-weight: 700;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .2s, transform .2s;
+    z-index: 100;
+  }
+  .toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Tinque 曲共有カード &amp; シートデザイン Mock</h1>
+    <p>プレイヤーの3点メニューから「曲を共有」を開いたときのカードデザイン4案と、YouTube Music 候補選択＋X投稿イメージのインタラクティブモックです。カードをクリックすると下の X プレビューと共有シートに反映されます。</p>
+  </header>
+
+  <section class="controls-box">
+    <div class="control-row">
+      <span class="control-label">サンプル曲</span>
+      <div id="presetButtons" class="control-row"></div>
+      <label class="chip upload-btn">
+        <span>手元の画像で試す</span>
+        <input id="artUpload" type="file" accept="image/*">
+      </label>
+      <button id="resetUpload" class="chip" style="display:none">サンプルに戻す</button>
+    </div>
+    <div class="control-row">
+      <span class="control-label">表示オプション</span>
+      <button id="toggleQuality" class="chip on">音質バッジ ON</button>
+      <button id="toggleAlbum" class="chip on">アルバム名 ON</button>
+      <button id="toggleXTheme" class="chip">X 背景：ダーク</button>
+    </div>
+  </section>
+
+  <div class="section-head">
+    <h2>1. カードデザイン案（クリックで選択）</h2>
+    <span>4案すべてジャケット画像から自動抽出した配色で描画</span>
+  </div>
+  <section id="variantsGrid" class="variants-grid"></section>
+
+  <div class="section-head">
+    <h2>2. X（Twitter）投稿プレビュー &amp; 共有シート操作イメージ</h2>
+    <span>候補リストを切り替えると X 側のリンクも連動します</span>
+  </div>
+  <section class="workbench">
+    <div class="panel-box">
+      <div class="section-head" style="margin-bottom:10px">
+        <h2 style="font-size:14px">X タイムライン表示イメージ</h2>
+        <span id="selectedVariantLabel">選択中：案A</span>
+      </div>
+      <div class="x-timeline">
+        <div class="x-post">
+          <div class="x-avatar">T</div>
+          <div class="x-body">
+            <div class="x-user-row">
+              <span class="x-name">Masaki</span>
+              <span class="x-handle">@tinque_listener · たった今</span>
+            </div>
+            <div id="xPostText" class="x-text"></div>
+            <div id="xMediaSlot" class="x-media-wrap"></div>
+            <div class="x-actions-bar">
+              <span>💬 2</span>
+              <span>🔁 4</span>
+              <span>♡ 18</span>
+              <span>📊 240</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="phone-sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-title-row">
+        <div>
+          <h3>曲を共有</h3>
+          <div class="sheet-sub">カード画像と YouTube Music リンク</div>
+        </div>
+      </div>
+      <div id="sheetPreview" class="sheet-preview-box"></div>
+      <div id="sheetStylePills" class="sheet-style-pills"></div>
+
+      <div class="yt-box">
+        <div class="yt-box-head">
+          <div class="yt-box-title">
+            <span class="yt-badge">
+              <svg width="8" height="8" viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z"/></svg>
+            </span>
+            <span>YouTube Music の候補からリンクを選ぶ</span>
+          </div>
+        </div>
+        <div class="yt-search-row">
+          <input id="ytSearchInput" class="yt-search-input" type="text" placeholder="候補を絞り込み・再検索">
+        </div>
+        <div id="ytCandidates" class="yt-candidates"></div>
+      </div>
+
+      <div class="sheet-actions">
+        <button id="btnSave" class="act-btn secondary">画像を保存</button>
+        <button id="btnCopy" class="act-btn secondary">リンクをコピー</button>
+        <button id="btnShare" class="act-btn primary">X などのアプリで共有する</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+const TINQUE_LOGO_SVG = `<svg viewBox="0 0 72 72.1" fill="none" aria-hidden="true">
+  <g transform="translate(-12.4, -13.4)" stroke="currentColor" stroke-width="13" stroke-linejoin="round" stroke-linecap="butt">
+    <path d="M22,32V68Q22,76 17,81"/>
+    <path d="M40,32V68Q40,76 35,81"/>
+    <path d="M63,18Q58,23 58,31V68Q58,76 53,81"/>
+    <path d="M75,54V68Q75,76 80,81"/>
+  </g>
+</svg>`;
+
+const VARIANTS = [
+  {
+    id: 'A',
+    name: '案A：Horizontal Mesh（16:9 横長）',
+    short: '案A 横長メッシュ',
+    ratioClass: 'ratio-16-9',
+    note: 'X タイムラインで最も大きく読みやすい 16:9。ジャケ色のメッシュ＋暗めスクリムで、明るいジャケでも白文字が潰れません。'
+  },
+  {
+    id: 'B',
+    name: '案B：Liquid Glass Floating（16:9 横長）',
+    short: '案B Liquid Glass',
+    ratioClass: 'ratio-16-9',
+    note: 'Tinque のガラス表現を活かしたフロートカード。背面のぼかしジャケと 1px のスペキュラ境界で独自性が出ます。'
+  },
+  {
+    id: 'C',
+    name: '案C：Poster Square（1:1 正方形）',
+    short: '案C 正方形ポスター',
+    ratioClass: 'ratio-1-1',
+    note: 'X でも Instagram フィードでも見栄えする 1:1 ポスター。ジャケットを大きく見せたいときに最適です。'
+  },
+  {
+    id: 'D',
+    name: '案D：Editorial Minimal（16:9 横長）',
+    short: '案D ミニマル',
+    ratioClass: 'ratio-16-9',
+    note: 'ジャケ色をごく薄く染めた落ち着いたトーン＋区切り線。情報整理が明快でどんなジャケットでも破綻しにくい安定型です。'
+  }
+];
+
+const PRESETS = [
+  {
+    id: 'yoasobi',
+    label: 'アイドル (暖色)',
+    title: 'アイドル',
+    artist: 'YOASOBI',
+    album: 'THE BOOK 3',
+    quality: 'FLAC · 96kHz / 24-bit',
+    duration: '3:33',
+    artTheme: { c1: '#ff3366', c2: '#ff9a3c', c3: '#3c1053', style: 'burst' },
+    candidates: [
+      { id: 'ZRtdQ81jPUQ', title: 'アイドル', sub: 'YOASOBI · 3:33', badge: '最適', url: 'https://music.youtube.com/watch?v=ZRtdQ81jPUQ' },
+      { id: 'RkjBL70f02g', title: 'Idol (English Version)', sub: 'YOASOBI · 3:33', badge: '', url: 'https://music.youtube.com/watch?v=RkjBL70f02g' },
+      { id: 'yt_live_01', title: 'アイドル (Live at Tokyo Dome)', sub: 'YOASOBI · 3:48', badge: '', url: 'https://music.youtube.com/watch?v=idolLiveDemo' }
+    ]
+  },
+  {
+    id: 'midnight',
+    label: 'Midnight Pretenders (夜景)',
+    title: 'Midnight Pretenders',
+    artist: '亜蘭知子',
+    album: '浮遊空間',
+    quality: 'FLAC · 44.1kHz / 16-bit',
+    duration: '5:42',
+    artTheme: { c1: '#3b4cca', c2: '#c44dff', c3: '#090d26', style: 'neon' },
+    candidates: [
+      { id: 'mp_orig', title: 'Midnight Pretenders', sub: '亜蘭知子 · 5:42', badge: '最適', url: 'https://music.youtube.com/watch?v=9x2mDemo001' },
+      { id: 'mp_remaster', title: 'Midnight Pretenders (2021 Remaster)', sub: 'Tomoko Aran · 5:43', badge: '', url: 'https://music.youtube.com/watch?v=9x2mDemo002' },
+      { id: 'mp_live', title: 'Midnight Pretenders (Instrumental)', sub: 'Studio Session · 5:40', badge: '', url: 'https://music.youtube.com/watch?v=9x2mDemo003' }
+    ]
+  },
+  {
+    id: 'haru',
+    label: '晴る (明るいジャケ)',
+    title: '晴る',
+    artist: 'ヨルシカ',
+    album: '晴る - Single',
+    quality: 'AAC · 256kbps',
+    duration: '4:30',
+    artTheme: { c1: '#8be0ff', c2: '#f7f5e8', c3: '#4a90e2', style: 'sky' },
+    candidates: [
+      { id: 'haru_orig', title: '晴る', sub: 'ヨルシカ · 4:30', badge: '最適', url: 'https://music.youtube.com/watch?v=CkvWJNt77mU' },
+      { id: 'haru_mv', title: '晴る (Official Video)', sub: 'ヨルシカ · 4:35', badge: 'MV', url: 'https://music.youtube.com/watch?v=CkvWJNt77MV' },
+      { id: 'haru_piano', title: '晴る (Piano Cover)', sub: 'Acoustic Ensemble · 4:24', badge: '', url: 'https://music.youtube.com/watch?v=CkvPiano003' }
+    ]
+  },
+  {
+    id: 'radiohead',
+    label: '長い英語曲名',
+    title: 'Everything In Its Right Place (Remastered)',
+    artist: 'Radiohead',
+    album: 'Kid A',
+    quality: 'ALAC · 48kHz / 24-bit',
+    duration: '4:11',
+    artTheme: { c1: '#e04f3e', c2: '#d9d4c7', c3: '#1e2026', style: 'strata' },
+    candidates: [
+      { id: 'rh_orig', title: 'Everything In Its Right Place', sub: 'Radiohead · 4:11', badge: '最適', url: 'https://music.youtube.com/watch?v=NUnXxh5U25Y' },
+      { id: 'rh_live', title: 'Everything In Its Right Place (Live)', sub: 'Radiohead · 6:08', badge: '', url: 'https://music.youtube.com/watch?v=NUnLive2001' },
+      { id: 'rh_remix', title: 'Everything In Its Right Place (Hybrid Mix)', sub: 'Radiohead · 5:22', badge: '', url: 'https://music.youtube.com/watch?v=NUnMix2002' }
+    ]
+  }
+];
+
+const state = {
+  presetId: 'yoasobi',
+  variantId: 'A',
+  showQuality: true,
+  showAlbum: true,
+  xTheme: 'dark',
+  selectedCandidateIdx: 0, // 0..2 or -1 for none
+  searchFilter: '',
+  customArtUrl: null,
+  customPalette: null
+};
+
+// Procedural artwork generator via Canvas so there are zero external network dependencies
+const artCache = new Map();
+function generatePresetArt(preset) {
+  if (artCache.has(preset.id)) return artCache.get(preset.id);
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d');
+  const { c1, c2, c3, style } = preset.artTheme;
+
+  const g = ctx.createLinearGradient(0, 0, 512, 512);
+  g.addColorStop(0, c1);
+  g.addColorStop(0.55, c2);
+  g.addColorStop(1, c3);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 512, 512);
+
+  if (style === 'burst') {
+    for (let i = 0; i < 6; i++) {
+      ctx.beginPath();
+      ctx.arc(320 - i * 32, 180 + i * 28, 220 - i * 28, 0, Math.PI * 2);
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.12)' : 'rgba(20,5,30,0.22)';
+      ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.arc(256, 256, 128, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+  } else if (style === 'neon') {
+    ctx.fillStyle = 'rgba(10,12,35,0.45)';
+    ctx.fillRect(0, 290, 512, 222);
+    const sun = ctx.createRadialGradient(256, 220, 10, 256, 220, 145);
+    sun.addColorStop(0, '#ffd1ff');
+    sun.addColorStop(0.5, c2);
+    sun.addColorStop(1, 'transparent');
+    ctx.fillStyle = sun;
+    ctx.fillRect(0, 0, 512, 512);
+    for (let y = 300; y < 512; y += 22) {
+      ctx.fillStyle = 'rgba(255,255,255,0.14)';
+      ctx.fillRect(0, y, 512, 3);
+    }
+  } else if (style === 'sky') {
+    const cloud = ctx.createRadialGradient(340, 160, 20, 320, 180, 240);
+    cloud.addColorStop(0, 'rgba(255,255,255,0.95)');
+    cloud.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = cloud;
+    ctx.fillRect(0, 0, 512, 512);
+    ctx.beginPath();
+    ctx.arc(170, 340, 140, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.42)';
+    ctx.fill();
+  } else {
+    ctx.fillStyle = 'rgba(15,15,20,0.48)';
+    ctx.beginPath();
+    ctx.moveTo(0, 340);
+    ctx.lineTo(190, 180);
+    ctx.lineTo(350, 285);
+    ctx.lineTo(512, 130);
+    ctx.lineTo(512, 512);
+    ctx.lineTo(0, 512);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    ctx.fillRect(42, 42, 428, 12);
+  }
+
+  const url = c.toDataURL('image/png');
+  artCache.set(preset.id, url);
+  return url;
+}
+
+// Extract dominant & vibrant colors from an uploaded image
+function extractPaletteFromImage(img) {
+  const c = document.createElement('canvas');
+  c.width = 24;
+  c.height = 24;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(img, 0, 0, 24, 24);
+  const data = ctx.getImageData(0, 0, 24, 24).data;
+  let rSum = 0, gSum = 0, bSum = 0, count = 0;
+  let bestR = 120, bestG = 140, bestB = 220, bestSat = -1;
+
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i], g = data[i + 1], b = data[i + 2];
+    rSum += r; gSum += g; bSum += b; count++;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
+    const sat = max === 0 ? 0 : (max - min) / max;
+    const lum = (r + g + b) / 3;
+    const score = sat * (lum > 40 && lum < 230 ? 1.4 : 0.6);
+    if (score > bestSat) {
+      bestSat = score;
+      bestR = r; bestG = g; bestB = b;
+    }
+  }
+  const avgR = Math.round(rSum / count);
+  const avgG = Math.round(gSum / count);
+  const avgB = Math.round(bSum / count);
+
+  const deepR = Math.round(avgR * 0.22 + 12);
+  const deepG = Math.round(avgG * 0.22 + 12);
+  const deepB = Math.round(avgB * 0.22 + 16);
+
+  const tintR = Math.min(255, Math.round(bestR * 0.75 + 75));
+  const tintG = Math.min(255, Math.round(bestG * 0.75 + 75));
+  const tintB = Math.min(255, Math.round(bestB * 0.75 + 75));
+
+  return {
+    deep: `rgb(${deepR}, ${deepG}, ${deepB})`,
+    surface: `rgb(${Math.round(deepR * 0.85 + 14)}, ${Math.round(deepG * 0.85 + 14)}, ${Math.round(deepB * 0.85 + 18)})`,
+    glow: `rgba(${bestR}, ${bestG}, ${bestB}, 0.55)`,
+    accentSoft: `rgba(${tintR}, ${tintG}, ${tintB}, 0.38)`,
+    tint: `rgb(${tintR}, ${tintG}, ${tintB})`
+  };
+}
+
+function getCurrentTrack() {
+  return PRESETS.find(p => p.id === state.presetId) || PRESETS[0];
+}
+
+function getActiveArtUrl(track) {
+  return state.customArtUrl || generatePresetArt(track);
+}
+
+function getActiveColors(track) {
+  if (state.customPalette) return state.customPalette;
+  const { c1, c2, c3 } = track.artTheme;
+  return {
+    deep: c3,
+    surface: shadeHex(c3, 0.22),
+    glow: hexToRgba(c1, 0.52),
+    accentSoft: hexToRgba(c2, 0.34),
+    tint: mixWithWhite(c1, 0.45)
+  };
+}
+
+function hexToRgba(hex, alpha) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+function mixWithWhite(hex, amount) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.round(((n >> 16) & 255) * (1 - amount) + 255 * amount);
+  const g = Math.round(((n >> 8) & 255) * (1 - amount) + 255 * amount);
+  const b = Math.round((n & 255) * (1 - amount) + 255 * amount);
+  return `rgb(${r}, ${g}, ${b})`;
+}
+function shadeHex(hex, factor) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.round(((n >> 16) & 255) * factor + 14);
+  const g = Math.round(((n >> 8) & 255) * factor + 14);
+  const b = Math.round((n & 255) * factor + 18);
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, m => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[m]));
+}
+
+function buildCardHtml(variantId, track, artUrl, colors) {
+  const styleVars = `--c-deep:${colors.deep};--c-surface:${colors.surface};--c-glow:${colors.glow};--c-accent-soft:${colors.accentSoft};--c-tint:${colors.tint};`;
+  const qualityCls = state.showQuality ? 'quality-pill' : 'quality-pill hidden';
+  const albumCls = state.showAlbum ? 'album line-clamp-1' : 'album hidden';
+  const ratioClass = variantId === 'C' ? 'ratio-1-1' : 'ratio-16-9';
+  const title = escapeHtml(track.title);
+  const artist = escapeHtml(track.artist);
+  const album = escapeHtml(track.album);
+  const quality = escapeHtml(track.quality);
+
+  if (variantId === 'A') {
+    return `<div class="song-card-frame ${ratioClass}" style="${styleVars}">
+      <div class="card-inner card-a">
+        <div class="mesh-bg" style="background-image:url('${artUrl}')"></div>
+        <div class="mesh-scrim"></div>
+        <div class="content">
+          <div class="art-wrap"><img src="${artUrl}" alt=""></div>
+          <div class="meta">
+            <div>
+              <div class="eyebrow">Now Playing</div>
+              <div class="title line-clamp-2">${title}</div>
+              <div class="artist line-clamp-1">${artist}</div>
+              <div class="${albumCls}">${album}</div>
+            </div>
+            <div class="footer">
+              <span class="${qualityCls}">${quality}</span>
+              <span class="tinque-brand">${TINQUE_LOGO_SVG}<span>Tinque</span></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  if (variantId === 'B') {
+    return `<div class="song-card-frame ${ratioClass}" style="${styleVars}">
+      <div class="card-inner card-b">
+        <div class="ambient" style="background-image:url('${artUrl}')"></div>
+        <div class="ambient-overlay"></div>
+        <div class="glass-panel">
+          <div class="top-row">
+            <div class="art-wrap"><img src="${artUrl}" alt=""></div>
+            <div class="meta">
+              <div class="title line-clamp-2">${title}</div>
+              <div class="artist line-clamp-1">${artist}</div>
+              <div class="${albumCls}">${album}</div>
+            </div>
+          </div>
+          <div class="bar-row">
+            <span class="time-txt">1:24</span>
+            <div class="progress-track"><div class="progress-fill"></div></div>
+            <span class="time-txt">${escapeHtml(track.duration)}</span>
+          </div>
+          <div class="bottom-row">
+            <span class="${qualityCls}">${quality}</span>
+            <span class="tinque-brand">${TINQUE_LOGO_SVG}<span>Tinque</span></span>
+          </div>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  if (variantId === 'C') {
+    return `<div class="song-card-frame ${ratioClass}" style="${styleVars}">
+      <div class="card-inner card-c">
+        <div class="mesh-bg" style="background-image:url('${artUrl}')"></div>
+        <div class="mesh-scrim"></div>
+        <div class="content">
+          <div class="art-wrap"><img src="${artUrl}" alt=""></div>
+          <div class="meta">
+            <div class="title line-clamp-2">${title}</div>
+            <div class="artist line-clamp-1">${artist}</div>
+            <div class="${albumCls}">${album}</div>
+          </div>
+          <div class="footer">
+            <span class="${qualityCls}">${quality}</span>
+            <span class="tinque-brand">${TINQUE_LOGO_SVG}<span>Tinque</span></span>
+          </div>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  return `<div class="song-card-frame ${ratioClass}" style="${styleVars}">
+    <div class="card-inner card-d">
+      <div class="corner-glow"></div>
+      <div class="content">
+        <div class="main-row">
+          <div class="art-wrap"><img src="${artUrl}" alt=""></div>
+          <div class="meta">
+            <div class="kicker"><span class="kicker-dot"></span><span>Now Playing</span></div>
+            <div class="title line-clamp-2">${title}</div>
+            <div class="artist line-clamp-1">${artist}</div>
+            <div class="${albumCls}">${album}</div>
+          </div>
+        </div>
+        <div>
+          <div class="divider"></div>
+          <div class="footer">
+            <div style="display:flex;align-items:center;gap:2cqi;">
+              <span class="tinque-brand">${TINQUE_LOGO_SVG}<span>Tinque</span></span>
+              <span class="listening-tag">· Listening now</span>
+            </div>
+            <span class="${qualityCls}">${quality}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderPresets() {
+  const host = document.getElementById('presetButtons');
+  host.innerHTML = PRESETS.map(p => {
+    const on = p.id === state.presetId && !state.customArtUrl;
+    return `<button class="chip ${on ? 'on' : ''}" data-preset="${p.id}">
+      <span class="chip-dot" style="background:${p.artTheme.c1}"></span>
+      <span>${escapeHtml(p.label)}</span>
+    </button>`;
+  }).join('');
+  host.querySelectorAll('[data-preset]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.presetId = btn.dataset.preset;
+      state.selectedCandidateIdx = 0;
+      state.searchFilter = '';
+      document.getElementById('ytSearchInput').value = '';
+      renderAll();
+    });
+  });
+}
+
+function renderVariants() {
+  const track = getCurrentTrack();
+  const artUrl = getActiveArtUrl(track);
+  const colors = getActiveColors(track);
+  const grid = document.getElementById('variantsGrid');
+
+  grid.innerHTML = VARIANTS.map(v => {
+    const selected = v.id === state.variantId;
+    return `<div class="variant-item ${selected ? 'selected' : ''}" data-variant="${v.id}">
+      <div class="variant-head">
+        <div class="variant-title">${escapeHtml(v.name)}</div>
+        <span class="variant-badge">${selected ? '選択中' : '選択する'}</span>
+      </div>
+      <div class="card-stage">
+        ${buildCardHtml(v.id, track, artUrl, colors)}
+      </div>
+      <p class="variant-note">${escapeHtml(v.note)}</p>
+    </div>`;
+  }).join('');
+
+  grid.querySelectorAll('[data-variant]').forEach(card => {
+    card.addEventListener('click', () => {
+      state.variantId = card.dataset.variant;
+      renderAll();
+    });
+  });
+}
+
+function renderXPreview() {
+  const track = getCurrentTrack();
+  const artUrl = getActiveArtUrl(track);
+  const colors = getActiveColors(track);
+  const variant = VARIANTS.find(v => v.id === state.variantId) || VARIANTS[0];
+
+  document.getElementById('selectedVariantLabel').textContent = `選択中：${variant.short}`;
+
+  const cand = state.selectedCandidateIdx >= 0 ? track.candidates[state.selectedCandidateIdx] : null;
+  const linkHtml = cand
+    ? `\n<a class="x-link" href="javascript:void(0)">${escapeHtml(cand.url)}</a>`
+    : '';
+  document.getElementById('xPostText').innerHTML =
+    `${escapeHtml(track.title)} / ${escapeHtml(track.artist)}\n<span class="x-hashtag">#NowPlaying</span>${linkHtml}`;
+
+  document.getElementById('xMediaSlot').innerHTML = buildCardHtml(variant.id, track, artUrl, colors);
+}
+
+function renderShareSheet() {
+  const track = getCurrentTrack();
+  const artUrl = getActiveArtUrl(track);
+  const colors = getActiveColors(track);
+  const variant = VARIANTS.find(v => v.id === state.variantId) || VARIANTS[0];
+
+  document.getElementById('sheetPreview').innerHTML = buildCardHtml(variant.id, track, artUrl, colors);
+
+  const pillsHost = document.getElementById('sheetStylePills');
+  pillsHost.innerHTML = VARIANTS.map(v => {
+    const on = v.id === state.variantId;
+    return `<button class="mini-pill ${on ? 'on' : ''}" data-sheet-var="${v.id}">${escapeHtml(v.short)}</button>`;
+  }).join('');
+  pillsHost.querySelectorAll('[data-sheet-var]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.variantId = btn.dataset.sheetVar;
+      renderAll();
+    });
+  });
+
+  const q = state.searchFilter.trim().toLowerCase();
+  const listHost = document.getElementById('ytCandidates');
+  const filtered = track.candidates
+    .map((c, idx) => ({ c, idx }))
+    .filter(({ c }) => !q || c.title.toLowerCase().includes(q) || c.sub.toLowerCase().includes(q));
+
+  const candRows = filtered.map(({ c, idx }) => {
+    const on = state.selectedCandidateIdx === idx;
+    const tag = c.badge ? `<span class="yt-cand-tag">${escapeHtml(c.badge)}</span>` : '';
+    return `<button class="yt-cand ${on ? 'on' : ''}" data-cand="${idx}">
+      <img class="yt-cand-thumb" src="${artUrl}" alt="">
+      <div class="yt-cand-info">
+        <div class="yt-cand-title">${escapeHtml(c.title)}</div>
+        <div class="yt-cand-sub">${escapeHtml(c.sub)}</div>
+      </div>
+      ${tag}
+      <span class="yt-radio"></span>
+    </button>`;
+  }).join('');
+
+  const noneRow = `<button class="yt-cand ${state.selectedCandidateIdx === -1 ? 'on' : ''}" data-cand="-1">
+    <div class="yt-cand-thumb" style="display:grid;place-items:center;font-size:13px;color:var(--sub)">—</div>
+    <div class="yt-cand-info">
+      <div class="yt-cand-title">リンクを添えない（カード画像のみ）</div>
+      <div class="yt-cand-sub">曲名・アーティスト名と画像だけを投稿</div>
+    </div>
+    <span class="yt-radio"></span>
+  </button>`;
+
+  listHost.innerHTML = candRows + noneRow;
+  listHost.querySelectorAll('[data-cand]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.selectedCandidateIdx = parseInt(btn.dataset.cand, 10);
+      renderXPreview();
+      renderShareSheet();
+    });
+  });
+}
+
+function renderToggles() {
+  const qBtn = document.getElementById('toggleQuality');
+  qBtn.classList.toggle('on', state.showQuality);
+  qBtn.textContent = state.showQuality ? '音質バッジ ON' : '音質バッジ OFF';
+
+  const aBtn = document.getElementById('toggleAlbum');
+  aBtn.classList.toggle('on', state.showAlbum);
+  aBtn.textContent = state.showAlbum ? 'アルバム名 ON' : 'アルバム名 OFF';
+
+  const xBtn = document.getElementById('toggleXTheme');
+  xBtn.classList.toggle('on', state.xTheme === 'light');
+  xBtn.textContent = state.xTheme === 'dark' ? 'X 背景：ダーク' : 'X 背景：ライト';
+  document.documentElement.dataset.xtheme = state.xTheme;
+
+  document.getElementById('resetUpload').style.display = state.customArtUrl ? 'inline-flex' : 'none';
+}
+
+function renderAll() {
+  renderPresets();
+  renderToggles();
+  renderVariants();
+  renderXPreview();
+  renderShareSheet();
+}
+
+let toastTimer = null;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+// Event wiring
+document.getElementById('toggleQuality').addEventListener('click', () => {
+  state.showQuality = !state.showQuality;
+  renderAll();
+});
+document.getElementById('toggleAlbum').addEventListener('click', () => {
+  state.showAlbum = !state.showAlbum;
+  renderAll();
+});
+document.getElementById('toggleXTheme').addEventListener('click', () => {
+  state.xTheme = state.xTheme === 'dark' ? 'light' : 'dark';
+  renderToggles();
+});
+document.getElementById('ytSearchInput').addEventListener('input', e => {
+  state.searchFilter = e.target.value;
+  renderShareSheet();
+});
+document.getElementById('artUpload').addEventListener('change', e => {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const img = new Image();
+    img.onload = () => {
+      state.customArtUrl = ev.target.result;
+      state.customPalette = extractPaletteFromImage(img);
+      renderAll();
+      showToast('アップロード画像から配色を抽出して更新しました');
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+});
+document.getElementById('resetUpload').addEventListener('click', () => {
+  state.customArtUrl = null;
+  state.customPalette = null;
+  document.getElementById('artUpload').value = '';
+  renderAll();
+});
+
+document.getElementById('btnSave').addEventListener('click', () => showToast('画像をギャラリーに保存する動作イメージです'));
+document.getElementById('btnCopy').addEventListener('click', () => {
+  const track = getCurrentTrack();
+  const cand = state.selectedCandidateIdx >= 0 ? track.candidates[state.selectedCandidateIdx] : null;
+  showToast(cand ? `コピー: ${cand.url}` : 'リンクが選択されていません');
+});
+document.getElementById('btnShare').addEventListener('click', () => {
+  const variant = VARIANTS.find(v => v.id === state.variantId);
+  showToast(`${variant.short} ＋ リンクで Android 共有シートを起動します`);
+});
+
+renderAll();
+</script>
+</body>
+</html>

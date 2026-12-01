@@ -14,7 +14,6 @@ import com.music.bitchord.data.innertube.YoutubeStreamBootstrap
 import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.feature.artistimage.model.ArtistSort
 import com.music.bitchord.playback.DownmixConfig
-import com.music.bitchord.playback.DownmixLfeFilterMode
 import com.music.bitchord.playback.equalizer.EelEqParser
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.util.Locale
@@ -301,6 +300,7 @@ enum class PlayerQuickAction {
     TAG_EDITOR,
     EDIT_LYRICS,
     DETAILS,
+    SHARE_SONG,
     SHARE_FILE,
     FAVORITE,
 }
@@ -318,6 +318,7 @@ enum class PlayerDetailsAction {
     TAG_EDITOR,
     EDIT_LYRICS,
     DETAILS,
+    SHARE_SONG,
     SHARE_FILE,
 }
 
@@ -500,7 +501,6 @@ object AppSettings {
     val multichannelDownmixPreampDb = MutableStateFlow(DownmixConfig.DEFAULT_PREAMP_DB)
     val multichannelDownmixMutedChannels = MutableStateFlow<Set<String>>(emptySet())
     val multichannelDownmixSoloChannels = MutableStateFlow<Set<String>>(emptySet())
-    val multichannelDownmixLfeFilterMode = MutableStateFlow(DownmixLfeFilterMode.BUTTERWORTH_4_DELAY)
     val multichannelDownmixAutoHeadroom = MutableStateFlow(false)
     /** Optional in-app high-precision PCM parametric EQ & EEL DSP; disabled until the listener opts in. */
     val parametricEqEnabled = MutableStateFlow(false)
@@ -780,6 +780,9 @@ object AppSettings {
 
     /** Asks for confirmation before starting playback directly on the built-in phone speaker. */
     val warnBeforeSpeakerPlayback = MutableStateFlow(false)
+
+    /** Pauses playback automatically when any audio output device connects or switches, in addition to disconnections. */
+    val pauseOnOutputDeviceChange = MutableStateFlow(false)
 
     /** Pauses an already-playing local track when Android's music volume reaches zero. */
     val pausePlaybackAtZeroVolume = MutableStateFlow(false)
@@ -1197,8 +1200,6 @@ object AppSettings {
             prefs.getStringSet(KEY_MULTICHANNEL_DOWNMIX_MUTED, emptySet())?.toSet() ?: emptySet()
         multichannelDownmixSoloChannels.value =
             prefs.getStringSet(KEY_MULTICHANNEL_DOWNMIX_SOLO, emptySet())?.toSet() ?: emptySet()
-        multichannelDownmixLfeFilterMode.value =
-            DownmixLfeFilterMode.fromKey(prefs.getString(KEY_MULTICHANNEL_DOWNMIX_LFE_FILTER_MODE, null))
         multichannelDownmixAutoHeadroom.value =
             prefs.getBoolean(KEY_MULTICHANNEL_DOWNMIX_AUTO_HEADROOM, false)
         val legacyPeqEnabled = prefs.getBoolean(KEY_PARAMETRIC_EQ_ENABLED, false)
@@ -1393,6 +1394,7 @@ object AppSettings {
         favoriteBesideTrackMenu.value = prefs.getBoolean(KEY_FAVORITE_BESIDE_TRACK_MENU, false)
         preventPlayAtZeroVolume.value = prefs.getBoolean(KEY_PREVENT_PLAY_AT_ZERO_VOLUME, false)
         warnBeforeSpeakerPlayback.value = prefs.getBoolean(KEY_WARN_BEFORE_SPEAKER_PLAYBACK, false)
+        pauseOnOutputDeviceChange.value = prefs.getBoolean(KEY_PAUSE_ON_OUTPUT_DEVICE_CHANGE, false)
         pausePlaybackAtZeroVolume.value = prefs.getBoolean(KEY_PAUSE_PLAYBACK_AT_ZERO_VOLUME, false)
         visiblePlayerControls.value = readVisiblePlayerControls()
         playerControlOrder.value = readPlayerControlOrder()
@@ -1716,11 +1718,6 @@ object AppSettings {
             .apply()
     }
 
-    fun setMultichannelDownmixLfeFilterMode(mode: DownmixLfeFilterMode) {
-        multichannelDownmixLfeFilterMode.value = mode
-        prefs.edit().putString(KEY_MULTICHANNEL_DOWNMIX_LFE_FILTER_MODE, mode.key).apply()
-    }
-
     fun setMultichannelDownmixAutoHeadroom(enabled: Boolean) {
         multichannelDownmixAutoHeadroom.value = enabled
         prefs.edit().putBoolean(KEY_MULTICHANNEL_DOWNMIX_AUTO_HEADROOM, enabled).apply()
@@ -1731,7 +1728,6 @@ object AppSettings {
         preampDb = multichannelDownmixPreampDb.value,
         mutedChannels = multichannelDownmixMutedChannels.value,
         soloChannels = multichannelDownmixSoloChannels.value,
-        lfeFilterMode = multichannelDownmixLfeFilterMode.value,
         autoHeadroom = multichannelDownmixAutoHeadroom.value,
     )
 
@@ -2685,6 +2681,11 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_WARN_BEFORE_SPEAKER_PLAYBACK, value).apply()
     }
 
+    fun setPauseOnOutputDeviceChange(value: Boolean) {
+        pauseOnOutputDeviceChange.value = value
+        prefs.edit().putBoolean(KEY_PAUSE_ON_OUTPUT_DEVICE_CHANGE, value).apply()
+    }
+
     fun setPausePlaybackAtZeroVolume(value: Boolean) {
         pausePlaybackAtZeroVolume.value = value
         prefs.edit().putBoolean(KEY_PAUSE_PLAYBACK_AT_ZERO_VOLUME, value).apply()
@@ -3579,7 +3580,6 @@ object AppSettings {
     private const val KEY_MULTICHANNEL_DOWNMIX_PREAMP_DB = "multichannel_downmix_preamp_db"
     private const val KEY_MULTICHANNEL_DOWNMIX_MUTED = "multichannel_downmix_muted"
     private const val KEY_MULTICHANNEL_DOWNMIX_SOLO = "multichannel_downmix_solo"
-    private const val KEY_MULTICHANNEL_DOWNMIX_LFE_FILTER_MODE = "multichannel_downmix_lfe_filter_mode"
     private const val KEY_MULTICHANNEL_DOWNMIX_AUTO_HEADROOM = "multichannel_downmix_auto_headroom"
     private const val KEY_SPEED = "playback_speed"
     private const val KEY_PITCH = "playback_pitch"
@@ -3659,6 +3659,7 @@ object AppSettings {
     private const val KEY_EXCLUDE_INSTRUMENTALS_IN_HOME_MIXES = "exclude_instrumentals_in_home_mixes"
     private const val KEY_EXCLUDE_INSTRUMENTALS_IN_HOME_AI_SHELVES = "exclude_instrumentals_in_home_ai_shelves"
     private const val KEY_WARN_BEFORE_SPEAKER_PLAYBACK = "warn_before_speaker_playback"
+    private const val KEY_PAUSE_ON_OUTPUT_DEVICE_CHANGE = "pause_on_output_device_change"
     private const val KEY_HOME_SECTION_ORDER = "home_section_order"
     private const val KEY_HOME_SECTIONS_HIDDEN = "home_sections_hidden"
     private const val KEY_LIBRARY_SECTION_ORDER = "library_section_order"

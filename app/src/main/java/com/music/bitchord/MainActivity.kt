@@ -289,6 +289,7 @@ import com.music.bitchord.feature.localsongactions.ui.components.LocalSongAction
 import com.music.bitchord.feature.localsongactions.ui.components.PlayerActionsMenu
 import com.music.bitchord.feature.localsongactions.ui.components.LocalSongDetailsSheet
 import com.music.bitchord.feature.localsongactions.ui.components.AudioCutterSheet
+import com.music.bitchord.feature.songshare.SongShareSheet
 import com.music.bitchord.feature.tageditor.ui.TagEditorScreen
 import com.music.bitchord.ui.screens.equalizer.EqualizerSheet
 import androidx.compose.ui.window.Dialog
@@ -2301,7 +2302,8 @@ private fun BitChordApp(
                     }
                     PlayerQuickAction.TAG_EDITOR,
                     PlayerQuickAction.EDIT_LYRICS,
-                    PlayerQuickAction.DETAILS -> {
+                    PlayerQuickAction.DETAILS,
+                    PlayerQuickAction.SHARE_SONG -> {
                         pendingPlayerQuickAction = action
                         menuFromPlayer = true
                         songActions = song
@@ -3832,6 +3834,9 @@ private fun BitChordApp(
             var showDetailsSheet by remember(song.videoId, pendingPlayerQuickAction) {
                 mutableStateOf(pendingPlayerQuickAction == PlayerQuickAction.DETAILS)
             }
+            var showShareSongSheet by remember(song.videoId, pendingPlayerQuickAction) {
+                mutableStateOf(pendingPlayerQuickAction == PlayerQuickAction.SHARE_SONG)
+            }
             var showAudioCutterSheet by remember(song.videoId, pendingPlayerQuickAction) {
                 mutableStateOf(false)
             }
@@ -3929,6 +3934,18 @@ private fun BitChordApp(
                     song = song,
                     onDismissRequest = {
                         showAudioCutterSheet = false
+                        songActions = null
+                    },
+                )
+            } else if (showShareSongSheet) {
+                val isActiveShareTrack = player.song?.videoId == song.videoId ||
+                    (song.localUri != null && player.song?.localUri == song.localUri)
+                SongShareSheet(
+                    song = song,
+                    playbackPositionMs = if (isActiveShareTrack) player.position.positionMs else 0L,
+                    playbackDurationMs = if (isActiveShareTrack) player.durationMs else 0L,
+                    onDismissRequest = {
+                        showShareSongSheet = false
                         songActions = null
                     },
                 )
@@ -4057,6 +4074,9 @@ private fun BitChordApp(
                         onDetails = {
                             showDetailsSheet = true
                         },
+                        onShareSong = {
+                            showShareSongSheet = true
+                        },
                         onShareFile = {
                             songActions = null
                             LocalSongActionsHelper.shareSong(context, song)
@@ -4125,6 +4145,9 @@ private fun BitChordApp(
                         },
                         onDetails = {
                             showDetailsSheet = true
+                        },
+                        onShareSong = {
+                            showShareSongSheet = true
                         },
                         onShareFile = {
                             songActions = null

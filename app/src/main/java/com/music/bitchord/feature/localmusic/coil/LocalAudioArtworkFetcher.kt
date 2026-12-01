@@ -37,7 +37,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 private const val DEFAULT_THUMBNAIL_PX = 256
 private const val MEDIASTORE_THUMBNAIL_MAX_PX = 512
-private const val MAX_ARTWORK_PX = 1600
+private const val MAX_ARTWORK_PX = 3000
 private const val MAX_CACHED_ARTWORK_BYTES = 8 * 1024 * 1024
 private val mediaThumbnailSemaphore = Semaphore(4)
 

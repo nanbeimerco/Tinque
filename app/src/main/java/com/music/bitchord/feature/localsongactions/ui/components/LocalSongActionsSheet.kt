@@ -90,6 +90,7 @@ fun LocalSongActionsSheet(
     onTagEditor: () -> Unit,
     onEditLyrics: () -> Unit,
     onDetails: () -> Unit,
+    onShareSong: (() -> Unit)? = null,
     onShareFile: () -> Unit,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
@@ -298,6 +299,15 @@ fun LocalSongActionsSheet(
                             icon = Icons.Rounded.Info,
                             label = stringResource(R.string.details),
                             onClick = onDetails,
+                        )
+                    }
+
+                    // 8b. Share song card + YTM link
+                    if (onShareSong != null && PlayerDetailsAction.SHARE_SONG !in hiddenActions) {
+                        LocalSongActionItem(
+                            icon = Icons.Rounded.Share,
+                            label = stringResource(R.string.share_song),
+                            onClick = onShareSong,
                         )
                     }
 

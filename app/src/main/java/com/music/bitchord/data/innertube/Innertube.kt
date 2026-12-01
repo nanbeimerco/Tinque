@@ -602,6 +602,16 @@ object Innertube {
             params?.let { put("params", it) }
         }
 
+    /**
+     * Searches YouTube Music anonymously for the song-share link picker, even
+     * when background YouTube Music integration is disabled in settings.
+     */
+    suspend fun searchForShare(query: String, params: String? = null): JsonObject =
+        postMusic("search", explicitShareSearch = true) {
+            put("query", query)
+            params?.let { put("params", it) }
+        }
+
     /** The next page of a filtered search result. */
     suspend fun searchContinuation(token: String): JsonObject = postMusic(
         endpoint = "search",
@@ -1149,20 +1159,24 @@ object Innertube {
     private suspend fun postMusic(
         endpoint: String,
         query: Map<String, String> = emptyMap(),
+        explicitShareSearch: Boolean = false,
         bodyExtras: JsonObjectBuilder.() -> Unit,
     ): JsonObject {
         // This is the common authenticated request path: Home, Library,
         // likes, playlists, account menus and all their continuations pass
         // through it. Waiting here makes restoration process-wide rather than
         // a special case implemented by whichever screen happened to open.
-        if (cookie != null) ensureSessionScope()
-        val session = scope
+        if (cookie != null && !explicitShareSearch) ensureSessionScope()
+        val session = if (explicitShareSearch) null else scope
         val clientVersion = webRemixVersion
         val response = withRetry {
             client.post("$MUSIC_BASE/$endpoint") {
                 contentType(ContentType.Application.Json)
                 parameter("prettyPrint", "false")
                 query.forEach { (key, value) -> parameter(key, value) }
+                if (explicitShareSearch) {
+                    header(com.music.bitchord.data.Http.HEADER_EXPLICIT_YTM_SEARCH, "1")
+                }
                 header("X-Origin", MUSIC_ORIGIN)
                 header("Origin", MUSIC_ORIGIN)
                 header("Referer", "$MUSIC_ORIGIN/")
@@ -1172,14 +1186,16 @@ object Innertube {
                 header("X-YouTube-Client-Name", WEB_REMIX_CLIENT_ID)
                 header("X-YouTube-Client-Version", clientVersion)
                 visitorData?.let { header("X-Goog-Visitor-Id", it) }
-                cookie?.let { c ->
-                    header("Cookie", c)
-                    // Which account in the jar, and which brand channel of it.
-                    // Both were fixed at "the first one" before — see
-                    // [SessionScope].
-                    header("X-Goog-AuthUser", authUserFor(session))
-                    pageIdFor(session)?.let { header("X-Goog-PageId", it) }
-                    sapisidFrom(c)?.let { header("Authorization", sapisidHash(it)) }
+                if (!explicitShareSearch) {
+                    cookie?.let { c ->
+                        header("Cookie", c)
+                        // Which account in the jar, and which brand channel of it.
+                        // Both were fixed at "the first one" before — see
+                        // [SessionScope].
+                        header("X-Goog-AuthUser", authUserFor(session))
+                        pageIdFor(session)?.let { header("X-Goog-PageId", it) }
+                        sapisidFrom(c)?.let { header("Authorization", sapisidHash(it)) }
+                    }
                 }
                 setBody(
                     buildJsonObject {
@@ -1198,7 +1214,9 @@ object Innertube {
                                 // `onBehalfOfUser` it cannot tie to the cookie
                                 // with 401, so a guess here would take the
                                 // whole app down rather than just history.
-                                dataSyncIdFor(session)?.let { put("onBehalfOfUser", it) }
+                                if (!explicitShareSearch) {
+                                    dataSyncIdFor(session)?.let { put("onBehalfOfUser", it) }
+                                }
                             }
                             putJsonObject("request") { put("useSsl", true) }
                         }

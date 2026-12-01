@@ -342,7 +342,20 @@ private fun playbackAudioEffectsSearchEntries(
         SettingsSearchEntry(stringResource(R.string.spatial_audio), stringResource(R.string.spatial_audio_subtitle), listOf("spatial", "空間オーディオ"), spatialAudio) { AppSettings.setSpatialAudio(!spatialAudio) },
         SettingsSearchEntry(stringResource(R.string.parametric_eq), stringResource(R.string.parametric_eq_subtitle), listOf("parametric", "equalizer", "frequency", "Q", "gain", "パラメトリック", "イコライザー", "周波数"), parametricEqEnabled) { AppSettings.setParametricEqEnabled(!parametricEqEnabled) },
         SettingsSearchEntry(stringResource(R.string.reverb), stringResource(R.string.reverb_subtitle), listOf("reverb", "room", "残響", "リバーブ"), reverbEnabled) { AppSettings.setReverbEnabled(!reverbEnabled) },
-    ) + downmixSearchEntries(onOpenDownmix)
+    ) + downmixSearchEntries(onOpenDownmix) + pauseOnOutputDeviceChangeSearchEntries()
+}
+
+@Composable
+private fun pauseOnOutputDeviceChangeSearchEntries(): List<SettingsSearchEntry> {
+    val pauseOnOutputDeviceChange by AppSettings.pauseOnOutputDeviceChange.collectAsStateWithLifecycle()
+    return listOf(
+        SettingsSearchEntry(
+            title = stringResource(R.string.pause_on_output_device_change),
+            subtitle = stringResource(R.string.pause_on_output_device_change_subtitle),
+            keywords = listOf("output", "device", "usb", "dac", "bluetooth", "pause", "disconnect", "出力", "USB", "DAC", "一時停止", "切替"),
+            checked = pauseOnOutputDeviceChange,
+        ) { AppSettings.setPauseOnOutputDeviceChange(!pauseOnOutputDeviceChange) },
+    )
 }
 
 /**
@@ -1006,6 +1019,7 @@ fun SettingsScreen(
             PlayerQuickAction.TAG_EDITOR -> R.string.tag_editor
             PlayerQuickAction.EDIT_LYRICS -> R.string.edit_lyrics
             PlayerQuickAction.DETAILS -> R.string.details
+            PlayerQuickAction.SHARE_SONG -> R.string.share_song
             PlayerQuickAction.SHARE_FILE -> R.string.share_file
             PlayerQuickAction.FAVORITE -> R.string.quick_action_favorite
         }
@@ -1033,6 +1047,7 @@ fun SettingsScreen(
             PlayerDetailsAction.TAG_EDITOR -> R.string.tag_editor
             PlayerDetailsAction.EDIT_LYRICS -> R.string.edit_lyrics
             PlayerDetailsAction.DETAILS -> R.string.details
+            PlayerDetailsAction.SHARE_SONG -> R.string.share_song
             PlayerDetailsAction.SHARE_FILE -> R.string.share_file
         })
         SettingsSearchEntry(
@@ -1986,6 +2001,8 @@ fun SettingsScreen(
                 },
                 onClick = { AppSettings.setWarnBeforeSpeakerPlayback(!warnBeforeSpeakerPlayback) },
             )
+            RowDivider()
+            PauseOnOutputDeviceChangeRow()
             RowDivider()
             SettingsRow(
                 icon = Icons.Rounded.Person,
@@ -4617,6 +4634,27 @@ private fun PlaybackAudioEffectsRows(
     )
 }
 
+@Composable
+private fun PauseOnOutputDeviceChangeRow() {
+    val pauseOnOutputDeviceChange by AppSettings.pauseOnOutputDeviceChange.collectAsStateWithLifecycle()
+    SettingsRow(
+        icon = Icons.Rounded.Headphones,
+        title = stringResource(R.string.pause_on_output_device_change),
+        subtitle = stringResource(R.string.pause_on_output_device_change_subtitle),
+        trailing = {
+            Switch(
+                checked = pauseOnOutputDeviceChange,
+                onCheckedChange = AppSettings::setPauseOnOutputDeviceChange,
+                colors = SwitchDefaults.colors(
+                    checkedTrackColor = MaterialTheme.colorScheme.primary,
+                    checkedBorderColor = MaterialTheme.colorScheme.primary,
+                ),
+            )
+        },
+        onClick = { AppSettings.setPauseOnOutputDeviceChange(!pauseOnOutputDeviceChange) },
+    )
+}
+
 /**
  * Grid size per page, as columns per row (2–5). The same values the pinch
  * gesture on a grid changes, so the two always agree.
@@ -5393,6 +5431,7 @@ private fun PlayerActionsSettingsGroups(
                 PlayerQuickAction.TAG_EDITOR -> R.string.tag_editor
                 PlayerQuickAction.EDIT_LYRICS -> R.string.edit_lyrics
                 PlayerQuickAction.DETAILS -> R.string.details
+                PlayerQuickAction.SHARE_SONG -> R.string.share_song
                 PlayerQuickAction.SHARE_FILE -> R.string.share_file
                 PlayerQuickAction.FAVORITE -> R.string.quick_action_favorite
             }
@@ -5413,6 +5452,7 @@ private fun PlayerActionsSettingsGroups(
                     PlayerQuickAction.SLEEP_TIMER -> Icons.Rounded.Bedtime
                     PlayerQuickAction.TAG_EDITOR -> Icons.Rounded.Edit
                     PlayerQuickAction.DETAILS -> Icons.Rounded.Info
+                    PlayerQuickAction.SHARE_SONG,
                     PlayerQuickAction.SHARE_FILE -> Icons.Rounded.Share
                     PlayerQuickAction.FAVORITE -> BitChordIcons.Heart
                 },
@@ -5486,6 +5526,7 @@ private fun PlayerActionsSettingsGroups(
                 PlayerDetailsAction.TAG_EDITOR -> R.string.tag_editor
                 PlayerDetailsAction.EDIT_LYRICS -> R.string.edit_lyrics
                 PlayerDetailsAction.DETAILS -> R.string.details
+                PlayerDetailsAction.SHARE_SONG -> R.string.share_song
                 PlayerDetailsAction.SHARE_FILE -> R.string.share_file
             })
             val visible = action !in hiddenPlayerDetailsActions

@@ -3099,6 +3099,7 @@ fun NowPlayingScreen(
                                 PlayerQuickAction.TAG_EDITOR -> R.string.tag_editor
                                 PlayerQuickAction.EDIT_LYRICS -> R.string.edit_lyrics
                                 PlayerQuickAction.DETAILS -> R.string.details
+                                PlayerQuickAction.SHARE_SONG -> R.string.share_song
                                 PlayerQuickAction.SHARE_FILE -> R.string.share_file
                                 PlayerQuickAction.FAVORITE -> R.string.quick_action_favorite
                             }
@@ -3123,6 +3124,7 @@ fun NowPlayingScreen(
                                     PlayerQuickAction.SLEEP_TIMER -> Icons.Rounded.Bedtime
                                     PlayerQuickAction.TAG_EDITOR -> Icons.Rounded.Edit
                                     PlayerQuickAction.DETAILS -> Icons.Rounded.Info
+                                    PlayerQuickAction.SHARE_SONG,
                                     PlayerQuickAction.SHARE_FILE -> Icons.Rounded.Share
                                     PlayerQuickAction.FAVORITE -> likeIcon
                                 }
@@ -3175,6 +3177,7 @@ fun NowPlayingScreen(
                                             PlayerQuickAction.TAG_EDITOR,
                                             PlayerQuickAction.EDIT_LYRICS,
                                             PlayerQuickAction.DETAILS,
+                                            PlayerQuickAction.SHARE_SONG,
                                             PlayerQuickAction.SHARE_FILE -> onQuickMenuAction(action)
                                             PlayerQuickAction.CHROMECAST -> Unit
                                         }
@@ -8381,6 +8384,7 @@ private fun LandscapeSplitPlayerContent(
                                                     PlayerQuickAction.TAG_EDITOR -> R.string.tag_editor
                                                     PlayerQuickAction.EDIT_LYRICS -> R.string.edit_lyrics
                                                     PlayerQuickAction.DETAILS -> R.string.details
+                                                    PlayerQuickAction.SHARE_SONG -> R.string.share_song
                                                     PlayerQuickAction.SHARE_FILE -> R.string.share_file
                                                     PlayerQuickAction.FAVORITE -> R.string.quick_action_favorite
                                                 },
@@ -8403,6 +8407,7 @@ private fun LandscapeSplitPlayerContent(
                                                     PlayerQuickAction.SLEEP_TIMER -> Icons.Rounded.Bedtime
                                                     PlayerQuickAction.TAG_EDITOR -> Icons.Rounded.Edit
                                                     PlayerQuickAction.DETAILS -> Icons.Rounded.Info
+                                                    PlayerQuickAction.SHARE_SONG,
                                                     PlayerQuickAction.SHARE_FILE -> Icons.Rounded.Share
                                                     PlayerQuickAction.FAVORITE -> likeIcon
                                                 }
@@ -8451,6 +8456,7 @@ private fun LandscapeSplitPlayerContent(
                                                             PlayerQuickAction.TAG_EDITOR,
                                                             PlayerQuickAction.EDIT_LYRICS,
                                                             PlayerQuickAction.DETAILS,
+                                                            PlayerQuickAction.SHARE_SONG,
                                                             PlayerQuickAction.SHARE_FILE -> onQuickMenuAction(action)
                                                             PlayerQuickAction.CHROMECAST -> Unit
                                                         }

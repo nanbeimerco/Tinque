@@ -1716,18 +1716,14 @@
     <string name="speaker_volume_warning_title">端末のスピーカーから音量を上げますか？</string>
     <string name="speaker_volume_warning_message">外部オーディオ機器が接続されていないため、音量を上げると端末のスピーカーから音声が再生されます。続けますか？</string>
     <string name="speaker_volume_warning_confirm">音量を上げる</string>
+    <string name="pause_on_output_device_change">出力先の変更時に自動一時停止</string>
+    <string name="pause_on_output_device_change_subtitle">USB-DAC・イヤホン・Bluetooth の切断時は常に自動一時停止します。オンにすると、新しい機器への接続・切替時も自動一時停止します</string>
     <string name="downmix_settings_title">ダウンミックス</string>
     <string name="downmix_settings_subtitle">7.1.4ch → 2ch 自前マトリクス、リアルタイム音量メーター、ミュート/ソロ、プリアンプ</string>
     <string name="downmix_enable_title">7.1.4ch → 2ch カスタムダウンミックス</string>
     <string name="downmix_enable_subtitle">5.1 / 7.1 / 7.1.4ch 生PCMをアプリ内で2ch化し、OSの空間化より手前で出力します</string>
     <string name="downmix_bit_perfect_bypass">ビットパーフェクト再生がオンのためバイパス中</string>
-    <string name="downmix_dsp_spec_bw">LFE: Butterworth 4次 LPF 125 Hz (24 dB/oct, Q=0.541/1.307) · 非LFE遅延: %1$d サンプル (3.583 ms @ 48 kHz)</string>
-    <string name="downmix_dsp_spec_lr4">LFE: LR4 4次 LPF 125 Hz (Q=0.7071) · メイン L/R: 2次 All-Pass（プリリンギングゼロ・位相完全一致）</string>
-    <string name="downmix_lfe_filter_section">LFE フィルター &amp; 位相整合方式</string>
-    <string name="downmix_lfe_mode_bw4_title">Butterworth 4次 ＋ 172サンプル遅延</string>
-    <string name="downmix_lfe_mode_bw4_subtitle">LFE: 125 Hz 24 dB/oct LPF · 非LFE: 3.583 ms 固定遅延</string>
-    <string name="downmix_lfe_mode_lr4_title">Linkwitz-Riley 4次 (LR4) ＋ 2次 All-Pass</string>
-    <string name="downmix_lfe_mode_lr4_subtitle">プリリンギングゼロ＆メインと LFE の位相を完全一致（Q=0.7071）</string>
+    <string name="downmix_dsp_spec">LFE: Butterworth 4次 LPF 125 Hz (24 dB/oct, Q=0.541/1.307) · 非LFE遅延: %1$d サンプル (3.583 ms @ 48 kHz)</string>
     <string name="downmix_status_active">動作中: %1$s → 2ch (%2$.1f kHz)</string>
     <string name="downmix_status_stereo">ステレオ入力（%1$s）— ダウンミックスせず通過</string>
     <string name="downmix_status_inactive">マルチチャンネル音源（5.1 / 7.1 / 7.1.4ch）待機中</string>
@@ -1745,4 +1741,33 @@
     <string name="downmix_channel_in_contrib">入力 %1$s  ·  寄与 %2$s</string>
     <string name="downmix_reset_ms">M/S 解除</string>
     <string name="downmix_inactive_channel">現在のストリームに無し</string>
+    <string name="share_song">曲を共有</string>
+    <string name="share_song_subtitle">カード画像と YouTube Music リンク</string>
+    <string name="share_song_style_dock">Dock</string>
+    <string name="share_song_style_scrim">Scrim</string>
+    <string name="share_song_tone_dark">ダーク</string>
+    <string name="share_song_tone_light">ライト</string>
+    <string name="share_song_opt_translucent">透過</string>
+    <string name="share_song_opt_solid">ソリッド</string>
+    <string name="share_song_opt_wavy">波型バー</string>
+    <string name="share_song_opt_quality">音質</string>
+    <string name="share_song_opt_album">アルバム</string>
+    <string name="share_song_ytm_section">YouTube Music の候補から選ぶ</string>
+    <string name="share_song_ytm_search_hint">曲名やアーティストで再検索…</string>
+    <string name="share_song_ytm_recommended">最適</string>
+    <string name="share_song_ytm_no_link">リンクを添えない（画像のみ）</string>
+    <string name="share_song_ytm_no_link_sub">曲名・アーティスト名と画像だけ共有</string>
+    <string name="share_song_ytm_searching">YouTube Music の候補を検索中…</string>
+    <string name="share_song_ytm_offline">オフラインモードのため候補を取得できません</string>
+    <string name="share_song_ytm_empty">候補が見つかりませんでした。検索語を変えてお試しください</string>
+    <string name="share_song_ytm_error">候補を取得できませんでした</string>
+    <string name="share_song_save_image">画像を保存</string>
+    <string name="share_song_saved_toast">画像をギャラリーに保存しました</string>
+    <string name="share_song_save_failed">画像を保存できませんでした</string>
+    <string name="share_song_copy_link">リンクをコピー</string>
+    <string name="share_song_copy_text">テキストをコピー</string>
+    <string name="share_song_copied_toast">コピーしました</string>
+    <string name="share_song_action_share">X などのアプリで共有する</string>
+    <string name="share_song_chooser_title">曲を共有</string>
+    <string name="share_song_share_failed">共有シートを開けませんでした</string>
 </resources>

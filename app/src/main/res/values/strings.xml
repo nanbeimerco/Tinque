@@ -1808,18 +1808,14 @@
     <string name="speaker_volume_warning_title">Raise volume on phone speaker?</string>
     <string name="speaker_volume_warning_message">No headphones or external audio device are connected. Raising the volume will play audio out loud from your device\'s speaker.</string>
     <string name="speaker_volume_warning_confirm">Raise volume</string>
+    <string name="pause_on_output_device_change">Pause when output device changes</string>
+    <string name="pause_on_output_device_change_subtitle">Disconnecting external audio (USB-DAC, headphones, Bluetooth) always pauses automatically; enable to also pause when connecting or switching devices</string>
     <string name="downmix_settings_title">Downmix</string>
     <string name="downmix_settings_subtitle">7.1.4ch → 2ch custom matrix, live meters, Mute/Solo &amp; preamp</string>
     <string name="downmix_enable_title">Custom 7.1.4ch → 2ch downmix</string>
     <string name="downmix_enable_subtitle">Converts 5.1 / 7.1 / 7.1.4ch PCM to stereo inside the app before Android Spatializer/downmix</string>
     <string name="downmix_bit_perfect_bypass">Bypassed while Bit-perfect playback is enabled</string>
-    <string name="downmix_dsp_spec_bw">LFE: Butterworth 4th LPF 125 Hz (24 dB/oct, Q=0.541/1.307) · Non-LFE delay: %1$d samples (3.58 ms @ 48 kHz)</string>
-    <string name="downmix_dsp_spec_lr4">LFE: LR4 4th LPF 125 Hz (Q=0.7071) · Main L/R: 2nd-order All-Pass (zero pre-ringing, exact phase match)</string>
-    <string name="downmix_lfe_filter_section">LFE filter &amp; phase alignment</string>
-    <string name="downmix_lfe_mode_bw4_title">Butterworth 4th + 172-sample delay</string>
-    <string name="downmix_lfe_mode_bw4_subtitle">125 Hz 24 dB/oct LPF on LFE · 3.583 ms dry delay on non-LFE channels</string>
-    <string name="downmix_lfe_mode_lr4_title">Linkwitz-Riley 4th (LR4) + 2nd All-Pass</string>
-    <string name="downmix_lfe_mode_lr4_subtitle">Zero pre-ringing with exact main/LFE phase match (Q=0.7071)</string>
+    <string name="downmix_dsp_spec">LFE: Butterworth 4th LPF 125 Hz (24 dB/oct, Q=0.541/1.307) · Non-LFE delay: %1$d samples (3.58 ms @ 48 kHz)</string>
     <string name="downmix_status_active">Active: %1$s → 2ch (%2$.1f kHz)</string>
     <string name="downmix_status_stereo">Stereo input (%1$s) — passed through untouched</string>
     <string name="downmix_status_inactive">Waiting for multichannel audio (5.1 / 7.1 / 7.1.4ch)</string>
@@ -1837,4 +1833,33 @@
     <string name="downmix_channel_in_contrib">In %1$s  ·  Mix %2$s</string>
     <string name="downmix_reset_ms">Reset M/S</string>
     <string name="downmix_inactive_channel">Not in current stream</string>
+    <string name="share_song">Share song</string>
+    <string name="share_song_subtitle">Card image and YouTube Music link</string>
+    <string name="share_song_style_dock">Dock</string>
+    <string name="share_song_style_scrim">Scrim</string>
+    <string name="share_song_tone_dark">Dark tone</string>
+    <string name="share_song_tone_light">Light tone</string>
+    <string name="share_song_opt_translucent">Translucent</string>
+    <string name="share_song_opt_solid">Solid</string>
+    <string name="share_song_opt_wavy">Wavy bar</string>
+    <string name="share_song_opt_quality">Quality</string>
+    <string name="share_song_opt_album">Album</string>
+    <string name="share_song_ytm_section">YouTube Music link</string>
+    <string name="share_song_ytm_search_hint">Search YouTube Music…</string>
+    <string name="share_song_ytm_recommended">Best match</string>
+    <string name="share_song_ytm_no_link">No link (card image only)</string>
+    <string name="share_song_ytm_no_link_sub">Share title, artist, and card image only</string>
+    <string name="share_song_ytm_searching">Searching YouTube Music…</string>
+    <string name="share_song_ytm_offline">Offline mode is enabled — sharing card only</string>
+    <string name="share_song_ytm_empty">No candidates found. Try editing the search.</string>
+    <string name="share_song_ytm_error">Couldn\'t fetch candidates</string>
+    <string name="share_song_save_image">Save image</string>
+    <string name="share_song_saved_toast">Saved card to Pictures/Tinque</string>
+    <string name="share_song_save_failed">Couldn\'t save image</string>
+    <string name="share_song_copy_link">Copy link</string>
+    <string name="share_song_copy_text">Copy text</string>
+    <string name="share_song_copied_toast">Copied to clipboard</string>
+    <string name="share_song_action_share">Share to X or other apps</string>
+    <string name="share_song_chooser_title">Share song</string>
+    <string name="share_song_share_failed">Couldn\'t open share sheet</string>
 </resources>

@@ -5,6 +5,7 @@ import androidx.media3.common.Format
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReferenceArray
 
 /**
  * Downmix channels and exact per-channel stereo panning coefficients.
@@ -125,23 +126,11 @@ enum class DownmixChannel(
     }
 }
 
-enum class DownmixLfeFilterMode(val key: String) {
-    BUTTERWORTH_4_DELAY("butterworth4_delay"),
-    LR4_ALLPASS("lr4_allpass"),
-    ;
-
-    companion object {
-        fun fromKey(key: String?): DownmixLfeFilterMode =
-            entries.firstOrNull { it.key == key } ?: BUTTERWORTH_4_DELAY
-    }
-}
-
 data class DownmixConfig(
     val enabled: Boolean = true,
     val preampDb: Float = DEFAULT_PREAMP_DB,
     val mutedChannels: Set<String> = emptySet(),
     val soloChannels: Set<String> = emptySet(),
-    val lfeFilterMode: DownmixLfeFilterMode = DownmixLfeFilterMode.BUTTERWORTH_4_DELAY,
     val autoHeadroom: Boolean = false,
 ) {
     fun isChannelAudible(channelId: String): Boolean =
@@ -156,10 +145,32 @@ data class DownmixConfig(
 
 /**
  * Lock-free-friendly telemetry bus feeding the Downmix Settings screen with
- * real-time per-channel input/contributed gain and final summed L/R output.
+ * sample-sliced 60 Hz ring-buffer frames plus structural stream status.
  * Audio-thread metering work runs only while the UI screen has an attached observer.
  */
 object MultichannelDownmixMonitor {
+
+    const val SLICE_BUFFER_CAPACITY = 64
+    private const val SLICE_BUFFER_MASK = (SLICE_BUFFER_CAPACITY - 1).toLong()
+
+    class MeterSlice(
+        val sliceDurationMs: Float,
+        val sampleRateHz: Int,
+        val inputChannelCount: Int,
+        val channelIds: List<String>,
+        val channelInPeakDb: FloatArray,
+        val channelInRmsDb: FloatArray,
+        val channelContribPeakDb: FloatArray,
+        val preSumLeftPeakDb: Float,
+        val preSumRightPeakDb: Float,
+        val preSumLeftRmsDb: Float,
+        val preSumRightRmsDb: Float,
+        val outLeftPeakDb: Float,
+        val outRightPeakDb: Float,
+        val outLeftRmsDb: Float,
+        val outRightRmsDb: Float,
+        val clippedSamples: Long,
+    )
 
     data class ChannelMeter(
         val channel: DownmixChannel,
@@ -179,7 +190,6 @@ object MultichannelDownmixMonitor {
         val inputChannelMask: Int = 0,
         val sampleRateHz: Int = 0,
         val dryDelaySamples: Int = 172,
-        val lfeFilterMode: DownmixLfeFilterMode = DownmixLfeFilterMode.BUTTERWORTH_4_DELAY,
         val layoutName: String = "—",
         val channels: List<ChannelMeter> = defaultMeters(),
         val summedLeftPrePreampDb: Float = Float.NEGATIVE_INFINITY,
@@ -200,6 +210,9 @@ object MultichannelDownmixMonitor {
     val snapshot = MutableStateFlow(Snapshot())
     private val observerCount = AtomicInteger(0)
     private val clipResetGeneration = AtomicLong(0L)
+    private val sliceResetGeneration = AtomicLong(0L)
+    private val sliceWriteSeq = AtomicLong(0L)
+    private val sliceRing = AtomicReferenceArray<MeterSlice?>(SLICE_BUFFER_CAPACITY)
 
     fun onUiAttached() {
         observerCount.incrementAndGet()
@@ -212,6 +225,27 @@ object MultichannelDownmixMonitor {
     fun hasObservers(): Boolean = observerCount.get() > 0
 
     fun clipResetGeneration(): Long = clipResetGeneration.get()
+
+    fun sliceResetGeneration(): Long = sliceResetGeneration.get()
+
+    fun latestWriteSeq(): Long = sliceWriteSeq.get()
+
+    fun pushSlice(slice: MeterSlice) {
+        val nextSeq = sliceWriteSeq.get() + 1L
+        sliceRing.set(((nextSeq - 1L) and SLICE_BUFFER_MASK).toInt(), slice)
+        sliceWriteSeq.set(nextSeq)
+    }
+
+    fun readSlice(seq: Long): MeterSlice? {
+        val latest = sliceWriteSeq.get()
+        if (seq <= 0L || seq > latest || latest - seq >= SLICE_BUFFER_CAPACITY) return null
+        val slice = sliceRing.get(((seq - 1L) and SLICE_BUFFER_MASK).toInt())
+        return if (sliceWriteSeq.get() - seq >= SLICE_BUFFER_CAPACITY) null else slice
+    }
+
+    fun clearSlices() {
+        sliceResetGeneration.incrementAndGet()
+    }
 
     fun requestClipReset() {
         clipResetGeneration.incrementAndGet()

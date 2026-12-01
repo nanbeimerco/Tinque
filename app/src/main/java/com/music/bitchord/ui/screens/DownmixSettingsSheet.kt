@@ -32,8 +32,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoFixHigh
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SurroundSound
 import androidx.compose.material.icons.rounded.Tune
@@ -82,7 +80,6 @@ import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.playback.DownmixChannel
 import com.music.bitchord.playback.DownmixConfig
-import com.music.bitchord.playback.DownmixLfeFilterMode
 import com.music.bitchord.playback.MultichannelDownmixMonitor
 import com.music.bitchord.ui.components.GlassWindowScope
 import com.music.bitchord.ui.components.LocalAppBackdrop
@@ -108,7 +105,7 @@ import kotlin.math.roundToInt
 private const val METER_MIN_DB = -60f
 private const val METER_MAX_DB = 6f
 private const val METER_FLOOR_DB = -90f
-private const val METER_STALE_TIMEOUT_MS = 600f
+private const val METER_RMS_IDLE_FLOOR_DELAY_MS = 220f
 private const val METER_PEAK_FALL_DB_PER_SEC = 28f
 private const val METER_HOLD_DURATION_MS = 1500f
 private const val METER_HOLD_FALL_DB_PER_SEC = 18f
@@ -138,9 +135,8 @@ internal fun downmixSearchEntries(onOpen: () -> Unit): List<SettingsSearchEntry>
             subtitle = stringResource(R.string.downmix_settings_subtitle),
             keywords = listOf(
                 "downmix", "7.1.4", "atmos", "dolby", "lfe", "butterworth",
-                "lr4", "linkwitz", "allpass", "auto headroom", "clip",
-                "mute", "solo", "preamp",
-                "ダウンミックス", "オールパス", "オートヘッドルーム", "クリップ",
+                "auto headroom", "clip", "mute", "solo", "preamp",
+                "ダウンミックス", "オートヘッドルーム", "クリップ",
                 "ミュート", "ソロ", "プリアンプ",
             ),
             valueLabel = if (enabled) formatSignedDb(preampDb) else stringResource(R.string.off),
@@ -197,16 +193,41 @@ private class SmoothedMeterLevel {
     var holdDb: Float = METER_FLOOR_DB
     var holdAgeMs: Float = 0f
     var contribPeakDb: Float = METER_FLOOR_DB
+    var lastTargetRmsDb: Float = METER_FLOOR_DB
+    var freshMark: Long = 0L
 
-    fun step(targetPeakRaw: Float, targetRmsRaw: Float, targetContribRaw: Float, dtSec: Float, dtMs: Float): Boolean {
+    fun stepFresh(
+        targetPeakRaw: Float,
+        targetRmsRaw: Float,
+        targetContribRaw: Float,
+        dtSec: Float,
+        dtMs: Float,
+    ): Boolean {
         val targetPeak = normalizeDb(targetPeakRaw)
         val targetRms = normalizeDb(targetRmsRaw)
         val targetContrib = normalizeDb(targetContribRaw)
+        lastTargetRmsDb = targetRms
+        return applyTargets(targetPeak, targetRms, targetContrib, dtSec, dtMs)
+    }
 
+    fun stepDecay(dtSec: Float, dtMs: Float, decayRmsToFloor: Boolean): Boolean {
+        val targetRms = if (decayRmsToFloor) METER_FLOOR_DB else lastTargetRmsDb
+        if (decayRmsToFloor) lastTargetRmsDb = METER_FLOOR_DB
+        return applyTargets(METER_FLOOR_DB, targetRms, METER_FLOOR_DB, dtSec, dtMs)
+    }
+
+    private fun applyTargets(
+        targetPeak: Float,
+        targetRms: Float,
+        targetContrib: Float,
+        dtSec: Float,
+        dtMs: Float,
+    ): Boolean {
         val nextPeak = max(targetPeak, peakDb - METER_PEAK_FALL_DB_PER_SEC * dtSec)
             .coerceAtLeast(METER_FLOOR_DB)
         val nextContrib = max(targetContrib, contribPeakDb - METER_PEAK_FALL_DB_PER_SEC * dtSec)
             .coerceAtLeast(METER_FLOOR_DB)
+
         val rmsTau = if (targetRms >= rmsDb) 0.035f else 0.140f
         val rmsAlpha = 1f - exp(-dtSec / rmsTau)
         val rawRms = rmsDb + (targetRms - rmsDb) * rmsAlpha
@@ -266,9 +287,12 @@ private class DownmixMeterEngine {
 
     suspend fun runLoop() {
         var prevNanos = 0L
-        var lastSeq = -1L
-        var staleMs = METER_STALE_TIMEOUT_MS
+        var readSeq = MultichannelDownmixMonitor.latestWriteSeq()
+        var lastResetGen = MultichannelDownmixMonitor.sliceResetGeneration()
+        var accumMs = 0f
+        var idleMs = METER_RMS_IDLE_FLOOR_DELAY_MS
         var lastTextUpdateNs = 0L
+        var frameMark = 0L
 
         while (true) {
             withFrameNanos { nowNanos ->
@@ -281,79 +305,140 @@ private class DownmixMeterEngine {
                 prevNanos = nowNanos
 
                 val snap = MultichannelDownmixMonitor.snapshot.value
-                val newFrame = snap.publishSequence != lastSeq
-                if (newFrame) {
-                    lastSeq = snap.publishSequence
-                    staleMs = 0f
-                } else {
-                    staleMs += dtMs
-                }
-
                 if (isActive != snap.isActive) isActive = snap.isActive
                 if (isDownmixing != snap.isDownmixing) isDownmixing = snap.isDownmixing
                 if (sampleRateHz != snap.sampleRateHz) sampleRateHz = snap.sampleRateHz
                 if (dryDelaySamples != snap.dryDelaySamples) dryDelaySamples = snap.dryDelaySamples
                 if (layoutName != snap.layoutName) layoutName = snap.layoutName
-                if (clippedSamples != snap.clippedSamples) clippedSamples = snap.clippedSamples
-
                 if (snap.channels.isNotEmpty() && slotsDiffer(snap.channels)) {
                     channelSlots = snap.channels.map { it.channel to it.activeInStream }
                 }
 
-                val feedLive = snap.isDownmixing && staleMs <= METER_STALE_TIMEOUT_MS
-                var anyAnimating = newFrame
-                if (preSumL.step(
-                        if (feedLive) snap.summedLeftPrePreampDb else METER_FLOOR_DB,
-                        if (feedLive) snap.summedLeftPrePreampRmsDb else METER_FLOOR_DB,
-                        METER_FLOOR_DB,
-                        dtSec,
-                        dtMs,
-                    )
-                ) {
-                    anyAnimating = true
-                }
-                if (preSumR.step(
-                        if (feedLive) snap.summedRightPrePreampDb else METER_FLOOR_DB,
-                        if (feedLive) snap.summedRightPrePreampRmsDb else METER_FLOOR_DB,
-                        METER_FLOOR_DB,
-                        dtSec,
-                        dtMs,
-                    )
-                ) {
-                    anyAnimating = true
-                }
-                if (outL.step(
-                        if (feedLive) snap.outputLeftPeakDb else METER_FLOOR_DB,
-                        if (feedLive) snap.outputLeftRmsDb else METER_FLOOR_DB,
-                        METER_FLOOR_DB,
-                        dtSec,
-                        dtMs,
-                    )
-                ) {
-                    anyAnimating = true
-                }
-                if (outR.step(
-                        if (feedLive) snap.outputRightPeakDb else METER_FLOOR_DB,
-                        if (feedLive) snap.outputRightRmsDb else METER_FLOOR_DB,
-                        METER_FLOOR_DB,
-                        dtSec,
-                        dtMs,
-                    )
-                ) {
-                    anyAnimating = true
+                val curResetGen = MultichannelDownmixMonitor.sliceResetGeneration()
+                val latest = MultichannelDownmixMonitor.latestWriteSeq()
+                if (curResetGen != lastResetGen) {
+                    lastResetGen = curResetGen
+                    readSeq = latest
+                    accumMs = 0f
                 }
 
-                for (meter in snap.channels) {
-                    val slot = levelFor(meter.channel.id)
-                    val targetInPeak = if (feedLive && meter.activeInStream) meter.inputPeakDb else METER_FLOOR_DB
-                    val targetInRms = if (feedLive && meter.activeInStream) meter.inputRmsDb else METER_FLOOR_DB
-                    val targetContrib = if (feedLive && meter.activeInStream) {
-                        max(meter.contributedLeftPeakDb, meter.contributedRightPeakDb)
+                val backlog = (latest - readSeq).coerceAtLeast(0L)
+                if (backlog > 28L) {
+                    readSeq = latest - 6L
+                    accumMs = 0f
+                }
+
+                var consumedAny = false
+                var mergedPreL = METER_FLOOR_DB
+                var mergedPreR = METER_FLOOR_DB
+                var mergedPreRmsL = METER_FLOOR_DB
+                var mergedPreRmsR = METER_FLOOR_DB
+                var mergedOutL = METER_FLOOR_DB
+                var mergedOutR = METER_FLOOR_DB
+                var mergedOutRmsL = METER_FLOOR_DB
+                var mergedOutRmsR = METER_FLOOR_DB
+                var latestClip = snap.clippedSamples
+
+                val currentBacklog = (latest - readSeq).coerceAtLeast(0L)
+                if (currentBacklog > 0L) {
+                    val firstSlice = MultichannelDownmixMonitor.readSlice(readSeq + 1L)
+                    if (firstSlice == null) {
+                        readSeq = latest
+                        accumMs = 0f
                     } else {
-                        METER_FLOOR_DB
+                        if (idleMs > 30f && accumMs < firstSlice.sliceDurationMs) {
+                            accumMs = firstSlice.sliceDurationMs
+                        } else {
+                            val speed = if (currentBacklog > 14L) 1.15f else 1.0f
+                            accumMs += dtMs * speed
+                        }
+
+                        frameMark++
+                        while (readSeq < latest) {
+                            val nextSlice = MultichannelDownmixMonitor.readSlice(readSeq + 1L)
+                            if (nextSlice == null) {
+                                readSeq = latest
+                                accumMs = 0f
+                                break
+                            }
+                            if (accumMs < nextSlice.sliceDurationMs) break
+
+                            readSeq++
+                            accumMs -= nextSlice.sliceDurationMs
+                            consumedAny = true
+                            idleMs = 0f
+
+                            mergedPreL = max(mergedPreL, nextSlice.preSumLeftPeakDb)
+                            mergedPreR = max(mergedPreR, nextSlice.preSumRightPeakDb)
+                            mergedPreRmsL = nextSlice.preSumLeftRmsDb
+                            mergedPreRmsR = nextSlice.preSumRightRmsDb
+                            mergedOutL = max(mergedOutL, nextSlice.outLeftPeakDb)
+                            mergedOutR = max(mergedOutR, nextSlice.outRightPeakDb)
+                            mergedOutRmsL = nextSlice.outLeftRmsDb
+                            mergedOutRmsR = nextSlice.outRightRmsDb
+                            latestClip = nextSlice.clippedSamples
+
+                            val ids = nextSlice.channelIds
+                            for (i in ids.indices) {
+                                val slot = levelFor(ids[i])
+                                val inPeak = nextSlice.channelInPeakDb.getOrElse(i) { METER_FLOOR_DB }
+                                val inRms = nextSlice.channelInRmsDb.getOrElse(i) { METER_FLOOR_DB }
+                                val contrib = nextSlice.channelContribPeakDb.getOrElse(i) { METER_FLOOR_DB }
+                                if (slot.freshMark != frameMark) {
+                                    slot.freshMark = frameMark
+                                    slot.stepFresh(inPeak, inRms, contrib, dtSec, dtMs)
+                                } else {
+                                    slot.stepFresh(
+                                        max(slot.peakDb, inPeak),
+                                        inRms,
+                                        max(slot.contribPeakDb, contrib),
+                                        0f,
+                                        0f,
+                                    )
+                                }
+                            }
+                        }
                     }
-                    if (slot.step(targetInPeak, targetInRms, targetContrib, dtSec, dtMs)) {
-                        anyAnimating = true
+                }
+
+                if (!consumedAny) {
+                    if (currentBacklog == 0L) {
+                        accumMs = 0f
+                        idleMs = (idleMs + dtMs).coerceAtMost(10_000f)
+                    }
+                }
+
+                val targetClip = if (consumedAny) latestClip else snap.clippedSamples
+                if (clippedSamples != targetClip) clippedSamples = targetClip
+
+                var anyAnimating = consumedAny
+                if (consumedAny) {
+                    if (preSumL.stepFresh(mergedPreL, mergedPreRmsL, METER_FLOOR_DB, dtSec, dtMs)) anyAnimating = true
+                    if (preSumR.stepFresh(mergedPreR, mergedPreRmsR, METER_FLOOR_DB, dtSec, dtMs)) anyAnimating = true
+                    if (outL.stepFresh(mergedOutL, mergedOutRmsL, METER_FLOOR_DB, dtSec, dtMs)) anyAnimating = true
+                    if (outR.stepFresh(mergedOutR, mergedOutRmsR, METER_FLOOR_DB, dtSec, dtMs)) anyAnimating = true
+                    for (slot in channels.values) {
+                        if (slot.freshMark != frameMark) {
+                            if (slot.stepDecay(dtSec, dtMs, decayRmsToFloor = idleMs > METER_RMS_IDLE_FLOOR_DELAY_MS)) {
+                                anyAnimating = true
+                            }
+                        } else if (
+                            slot.peakDb > METER_FLOOR_DB ||
+                            slot.rmsDb > METER_FLOOR_DB ||
+                            slot.holdDb > METER_FLOOR_DB ||
+                            slot.contribPeakDb > METER_FLOOR_DB
+                        ) {
+                            anyAnimating = true
+                        }
+                    }
+                } else {
+                    val decayRms = !snap.isDownmixing || idleMs > METER_RMS_IDLE_FLOOR_DELAY_MS
+                    if (preSumL.stepDecay(dtSec, dtMs, decayRmsToFloor = decayRms)) anyAnimating = true
+                    if (preSumR.stepDecay(dtSec, dtMs, decayRmsToFloor = decayRms)) anyAnimating = true
+                    if (outL.stepDecay(dtSec, dtMs, decayRmsToFloor = decayRms)) anyAnimating = true
+                    if (outR.stepDecay(dtSec, dtMs, decayRmsToFloor = decayRms)) anyAnimating = true
+                    for (slot in channels.values) {
+                        if (slot.stepDecay(dtSec, dtMs, decayRmsToFloor = decayRms)) anyAnimating = true
                     }
                 }
 
@@ -398,7 +483,6 @@ private fun DownmixSettingsPage(
     val preampDb by AppSettings.multichannelDownmixPreampDb.collectAsStateWithLifecycle()
     val mutedChannels by AppSettings.multichannelDownmixMutedChannels.collectAsStateWithLifecycle()
     val soloChannels by AppSettings.multichannelDownmixSoloChannels.collectAsStateWithLifecycle()
-    val lfeFilterMode by AppSettings.multichannelDownmixLfeFilterMode.collectAsStateWithLifecycle()
     val autoHeadroom by AppSettings.multichannelDownmixAutoHeadroom.collectAsStateWithLifecycle()
     val bitPerfect by AppSettings.bitPerfectPlayback.collectAsStateWithLifecycle()
 
@@ -481,13 +565,10 @@ private fun DownmixSettingsPage(
                     row {
                         EqRowContent {
                             Text(
-                                text = when (lfeFilterMode) {
-                                    DownmixLfeFilterMode.LR4_ALLPASS -> stringResource(R.string.downmix_dsp_spec_lr4)
-                                    DownmixLfeFilterMode.BUTTERWORTH_4_DELAY -> stringResource(
-                                        R.string.downmix_dsp_spec_bw,
-                                        engine.dryDelaySamples,
-                                    )
-                                },
+                                text = stringResource(
+                                    R.string.downmix_dsp_spec,
+                                    engine.dryDelaySamples,
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 fontFamily = FontFamily.Monospace,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -496,27 +577,7 @@ private fun DownmixSettingsPage(
                     }
                 }
 
-                // 2. LFE filter & phase alignment selector
-                EqGroup(title = stringResource(R.string.downmix_lfe_filter_section)) {
-                    row {
-                        LfeFilterModeRow(
-                            title = stringResource(R.string.downmix_lfe_mode_bw4_title),
-                            subtitle = stringResource(R.string.downmix_lfe_mode_bw4_subtitle),
-                            selected = lfeFilterMode == DownmixLfeFilterMode.BUTTERWORTH_4_DELAY,
-                            onClick = { AppSettings.setMultichannelDownmixLfeFilterMode(DownmixLfeFilterMode.BUTTERWORTH_4_DELAY) },
-                        )
-                    }
-                    row {
-                        LfeFilterModeRow(
-                            title = stringResource(R.string.downmix_lfe_mode_lr4_title),
-                            subtitle = stringResource(R.string.downmix_lfe_mode_lr4_subtitle),
-                            selected = lfeFilterMode == DownmixLfeFilterMode.LR4_ALLPASS,
-                            onClick = { AppSettings.setMultichannelDownmixLfeFilterMode(DownmixLfeFilterMode.LR4_ALLPASS) },
-                        )
-                    }
-                }
-
-                // 3. Final summed gain, clip counter, preamp & auto-headroom
+                // 2. Final summed gain, clip counter, preamp & auto-headroom
                 EqGroup(title = stringResource(R.string.downmix_output_section)) {
                     row {
                         FinalOutputMeterBlock(
@@ -578,7 +639,6 @@ private fun DownmixSettingsPage(
                         preampDb = preampDb,
                         mutedChannels = mutedChannels,
                         soloChannels = soloChannels,
-                        lfeFilterMode = lfeFilterMode,
                         autoHeadroom = autoHeadroom,
                     )
                     engine.channelSlots.forEach { (ch, activeInStream) ->
@@ -654,43 +714,6 @@ private fun DownmixSettingsPage(
                         .padding(end = 12.dp),
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun LfeFilterModeRow(
-    title: String,
-    subtitle: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Icon(
-            imageVector = if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-            contentDescription = null,
-            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(22.dp),
-        )
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }

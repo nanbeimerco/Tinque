@@ -621,6 +621,7 @@ class PlaybackService : MediaLibraryService() {
             if (addedDevices.any { isExternalWarningResetDeviceType(it.type) }) {
                 SpeakerWarningBus.resetSessionApproval()
             }
+            handleOutputDeviceChange()
             requestOutputReconfiguration()
             // A device that comes back at Tinque's (loud) volume while Tinque
             // is not playing goes down to the other apps'. After a moment, for
@@ -631,6 +632,7 @@ class PlaybackService : MediaLibraryService() {
             if (removedDevices.any { isExternalWarningResetDeviceType(it.type) }) {
                 SpeakerWarningBus.resetSessionApproval()
             }
+            handleOutputDeviceChange(removedDevices)
             requestOutputReconfiguration()
         }
     }
@@ -847,6 +849,7 @@ class PlaybackService : MediaLibraryService() {
 
     private var configuredFloatOutput = false
     private var outputReconfigureJob: Job? = null
+    private var lastRoutedOutputSnapshot: OutputRouteSnapshot? = null
     private var lastAudioTrackConfig: AudioSink.AudioTrackConfig? = null
     private var preferredBitPerfectDevice: AudioDeviceInfo? = null
     private var preferredBitPerfectFormat: Triple<Int, Int, Int>? = null
@@ -2006,7 +2009,7 @@ class PlaybackService : MediaLibraryService() {
         player = exoPlayer
         spare = sparePlayer
         LocalFileWriteGuard.handler = localFileWriteHandler
-        audioManager?.registerAudioDeviceCallback(outputDeviceCallback, null)
+        audioManager?.registerAudioDeviceCallback(outputDeviceCallback, Handler(Looper.getMainLooper()))
         androidx.core.content.ContextCompat.registerReceiver(
             this,
             volumeNoisyReceiver,
@@ -5138,6 +5141,9 @@ class PlaybackService : MediaLibraryService() {
         val preferred = usb.takeIf { AppSettings.preferUsbDac.value }
         eachPlayer { it.setPreferredAudioDevice(preferred) }
         val routedDevice = currentOutputDevice(manager, preferred)
+        if (lastRoutedOutputSnapshot == null && routedDevice != null) {
+            lastRoutedOutputSnapshot = OutputRouteSnapshot(routedDevice.id, routedDevice.type)
+        }
         val outputProfileKey = routedDevice?.let { device ->
             "out-${(device.type.toString() + ":" + device.productName.toString().lowercase()).hashCode().toUInt().toString(16)}"
         } ?: "default"
@@ -5297,6 +5303,35 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    private fun handleOutputDeviceChange(removedDevices: Array<AudioDeviceInfo> = emptyArray()) {
+        val manager = audioManager ?: return
+        val preferred = preferredUsbDevice().takeIf { AppSettings.preferUsbDac.value }
+        val routedDevice = currentOutputDevice(manager, preferred)
+        val currentRoute = routedDevice?.let { OutputRouteSnapshot(it.id, it.type) }
+        val previousRoute = lastRoutedOutputSnapshot
+        lastRoutedOutputSnapshot = currentRoute
+
+        val removedExternalMedia = removedDevices.any { isExternalMediaOutputDeviceType(it.type) }
+        val activePlayer = player
+        val isPlayingNow = activePlayer != null && (activePlayer.isPlaying || activePlayer.playWhenReady)
+        if (shouldAutoPauseOnOutputRouteChangeDecision(
+                castActive = castPlayback.active,
+                isPlayingOrPlayWhenReady = isPlayingNow,
+                previousRoute = previousRoute,
+                currentRoute = currentRoute,
+                removedExternalMediaDevice = removedExternalMedia,
+                pauseOnAnyOutputChangeSetting = AppSettings.pauseOnOutputDeviceChange.value,
+            )
+        ) {
+            if (removedExternalMedia) {
+                VolumeHandoff.onBecomingNoisy(this)
+            }
+            crossfade?.cancelTransition()
+            activePlayer?.pause()
+            spare?.pause()
+        }
+    }
+
     private fun requestOutputReconfiguration() {
         outputReconfigureJob?.cancel()
         outputReconfigureJob = scope.launch {
@@ -5368,7 +5403,13 @@ class PlaybackService : MediaLibraryService() {
         mediaSession?.player = newSessionPlayer(newActive)
         applyOutputRoute()
         if (items.isNotEmpty()) newActive.prepare()
-        newActive.playWhenReady = playWhenReady
+        val safePlayWhenReady = if (playWhenReady && shouldWarnBeforeSpeakerPlayback(isExternalPreview = false)) {
+            notifySpeakerWarningBlocked(SpeakerWarningRequest(isExternalPreview = false))
+            false
+        } else {
+            playWhenReady
+        }
+        newActive.playWhenReady = safePlayWhenReady
 
         oldActive.release()
         oldSpare?.release()
@@ -5622,15 +5663,13 @@ class PlaybackService : MediaLibraryService() {
                 AppSettings.multichannelDownmixPreampDb,
                 AppSettings.multichannelDownmixMutedChannels,
                 AppSettings.multichannelDownmixSoloChannels,
-                AppSettings.multichannelDownmixLfeFilterMode,
                 AppSettings.multichannelDownmixAutoHeadroom,
-            ) { preamp, muted, solo, lfeFilterMode, autoHeadroom ->
+            ) { preamp, muted, solo, autoHeadroom ->
                 DownmixConfig(
                     enabled = AppSettings.multichannelDownmixEnabled.value,
                     preampDb = preamp,
                     mutedChannels = muted,
                     soloChannels = solo,
-                    lfeFilterMode = lfeFilterMode,
                     autoHeadroom = autoHeadroom,
                 )
             }

@@ -222,4 +222,106 @@ class SpeakerPlaybackWarningTest {
         assertFalse(volumeApplied)
         assertTrue(SpeakerWarningBus.isSessionApproved())
     }
+
+    @Test
+    fun usbDacAndBluetoothRemovalAutoPausesEvenWhenOptionalSettingIsOff() {
+        val usbRoute = OutputRouteSnapshot(deviceId = 12, deviceType = AudioDeviceInfo.TYPE_USB_DEVICE)
+        val btRoute = OutputRouteSnapshot(deviceId = 8, deviceType = AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
+        val speakerRoute = OutputRouteSnapshot(deviceId = 2, deviceType = AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+
+        assertTrue(
+            shouldAutoPauseOnOutputRouteChangeDecision(
+                castActive = false,
+                isPlayingOrPlayWhenReady = true,
+                previousRoute = usbRoute,
+                currentRoute = speakerRoute,
+                removedExternalMediaDevice = true,
+                pauseOnAnyOutputChangeSetting = false,
+            ),
+        )
+        assertTrue(
+            shouldAutoPauseOnOutputRouteChangeDecision(
+                castActive = false,
+                isPlayingOrPlayWhenReady = true,
+                previousRoute = btRoute,
+                currentRoute = speakerRoute,
+                removedExternalMediaDevice = true,
+                pauseOnAnyOutputChangeSetting = false,
+            ),
+        )
+        // Non-media device removal (e.g. telephony/SCO) does not pause
+        assertFalse(
+            shouldAutoPauseOnOutputRouteChangeDecision(
+                castActive = false,
+                isPlayingOrPlayWhenReady = true,
+                previousRoute = speakerRoute,
+                currentRoute = speakerRoute,
+                removedExternalMediaDevice = false,
+                pauseOnAnyOutputChangeSetting = false,
+            ),
+        )
+    }
+
+    @Test
+    fun connectingOrSwitchingDevicePausesOnlyWhenSettingEnabled() {
+        val speakerRoute = OutputRouteSnapshot(deviceId = 2, deviceType = AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+        val usbRoute = OutputRouteSnapshot(deviceId = 12, deviceType = AudioDeviceInfo.TYPE_USB_HEADSET)
+        val btRoute = OutputRouteSnapshot(deviceId = 8, deviceType = AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
+
+        // Speaker -> USB-DAC connection: setting OFF does not pause, setting ON pauses
+        assertFalse(
+            shouldAutoPauseOnOutputRouteChangeDecision(
+                castActive = false,
+                isPlayingOrPlayWhenReady = true,
+                previousRoute = speakerRoute,
+                currentRoute = usbRoute,
+                removedExternalMediaDevice = false,
+                pauseOnAnyOutputChangeSetting = false,
+            ),
+        )
+        assertTrue(
+            shouldAutoPauseOnOutputRouteChangeDecision(
+                castActive = false,
+                isPlayingOrPlayWhenReady = true,
+                previousRoute = speakerRoute,
+                currentRoute = usbRoute,
+                removedExternalMediaDevice = false,
+                pauseOnAnyOutputChangeSetting = true,
+            ),
+        )
+
+        // Switching between two external devices (BT -> USB): setting ON pauses
+        assertTrue(
+            shouldAutoPauseOnOutputRouteChangeDecision(
+                castActive = false,
+                isPlayingOrPlayWhenReady = true,
+                previousRoute = btRoute,
+                currentRoute = usbRoute,
+                removedExternalMediaDevice = false,
+                pauseOnAnyOutputChangeSetting = true,
+            ),
+        )
+
+        // Already paused or Cast active -> never auto-pauses
+        assertFalse(
+            shouldAutoPauseOnOutputRouteChangeDecision(
+                castActive = false,
+                isPlayingOrPlayWhenReady = false,
+                previousRoute = usbRoute,
+                currentRoute = speakerRoute,
+                removedExternalMediaDevice = true,
+                pauseOnAnyOutputChangeSetting = true,
+            ),
+        )
+        assertFalse(
+            shouldAutoPauseOnOutputRouteChangeDecision(
+                castActive = true,
+                isPlayingOrPlayWhenReady = true,
+                previousRoute = usbRoute,
+                currentRoute = speakerRoute,
+                removedExternalMediaDevice = true,
+                pauseOnAnyOutputChangeSetting = true,
+            ),
+        )
+    }
 }

@@ -94,6 +94,7 @@ fun PlayerActionsMenu(
     onTagEditor: () -> Unit,
     onEditLyrics: () -> Unit,
     onDetails: () -> Unit,
+    onShareSong: () -> Unit,
     onShareFile: () -> Unit,
     onExplainUnavailable: (Int) -> Unit,
     onCopyLog: () -> Unit = {},
@@ -101,8 +102,8 @@ fun PlayerActionsMenu(
     val actions = rememberUpdatedState(
         PlayerMenuActions(
             onGoToAlbum, onGoToArtist, onGoToFolder, onAddToPlaylist, onEqualizer, onPlaybackTuning,
-            onCastUnavailable, onTagEditor, onEditLyrics, onDetails, onShareFile, onExplainUnavailable,
-            onCopyLog,
+            onCastUnavailable, onTagEditor, onEditLyrics, onDetails, onShareSong, onShareFile,
+            onExplainUnavailable, onCopyLog,
         ),
     )
     val dismiss = rememberUpdatedState(onDismissRequest)
@@ -125,6 +126,7 @@ private class PlayerMenuActions(
     val tagEditor: () -> Unit,
     val editLyrics: () -> Unit,
     val details: () -> Unit,
+    val shareSong: () -> Unit,
     val shareFile: () -> Unit,
     val explain: (Int) -> Unit,
     val copyLog: () -> Unit,
@@ -238,6 +240,14 @@ private fun PlayerActionsMenuContent(song: Song, streamed: Boolean, actions: Pla
                     GlassMenuItem(stringResource(R.string.details), actions.details, icon = Icons.Rounded.Info, keepOpen = true)
                 }
                 HeatDetailsGlassItem(song)
+                if (PlayerDetailsAction.SHARE_SONG !in hidden) {
+                    GlassMenuItem(
+                        stringResource(R.string.share_song),
+                        actions.shareSong,
+                        icon = Icons.Rounded.Share,
+                        keepOpen = true,
+                    )
+                }
                 if (PlayerDetailsAction.SHARE_FILE !in hidden) {
                     GlassMenuItem(
                         stringResource(R.string.share_file),
